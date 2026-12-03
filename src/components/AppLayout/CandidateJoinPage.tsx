@@ -418,7 +418,9 @@ export default function CandidateJoinPage() {
   // Windows also needs Chrome's own camera permission for this tab.
   const cameraKnown = browserCam || helper.status?.camera_ok !== undefined;
   const cameraOk = helper.status?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
-  const allPermissions = screenOk && micOk && keyboardOk && cameraOk;
+  // The camera is optional to join: it's used only if the interviewer turns
+  // it on, and Windows permissions are never a gate.
+  const allPermissions = screenOk && micOk && keyboardOk;
   const monitoringState = !helper.installed
     ? 'pending'
     : allPermissions ? 'done' : 'permission-needed';

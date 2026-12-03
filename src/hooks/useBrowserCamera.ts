@@ -12,9 +12,7 @@
  * (services/gaze/camera.worker) then does what Sentinel's live_camera.py
  * does: FaceLandmarker + the same gaze math (services/gaze/gazeTracker) at
  * 15 fps; this page side only holds the webcam and the socket, so the tab
- * never freezes. Same `cam-frame` / `camera-status` events, plus the
- * warning events (`cam-events`) Cortex merges into the Helper's pulse +
- * window posts.
+ * never freezes. Same `cam-frame` / `camera-status` events (display only).
  *
  * Frames are read with MediaStreamTrackProcessor, not timers, so they keep
  * coming while the candidate is in the Meet tab (background tabs throttle
@@ -54,8 +52,6 @@ class BrowserCamera {
   constructor(private socket: Socket, private sessionId: string, private worker: Worker) {
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data;
-      // Warning ends from a stopped run still close its timeline; the rest is per run.
-      if (m.type === 'event') this.socket.emit('cam-events', { sessionId: this.sessionId, events: [m.ev] });
       if (m.id !== this.runId) return;
       if (m.type === 'status') this.status(m.state);
       else if (m.type === 'frame') this.socket.volatile.emit('cam-frame', { sessionId: this.sessionId, jpeg: m.jpeg, ...m.info });
@@ -82,6 +78,12 @@ class BrowserCamera {
 
   /** One camera-open attempt; resolves (true = fatal) when the camera is lost or stop() is called. */
   private async stream1(): Promise<boolean> {
+    // Chrome / Edge only. Elsewhere (Firefox, Safari) never open the webcam:
+    // it would stay on with nothing reading it.
+    if (typeof MediaStreamTrackProcessor === 'undefined') {
+      this.status('error');
+      return true;
+    }
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
     } catch (e) {
@@ -91,7 +93,14 @@ class BrowserCamera {
       return false;
     }
     if (this.stopped) { this.release(); return false; }
-    const { readable } = new MediaStreamTrackProcessor({ track: this.stream.getVideoTracks()[0] });
+    let readable: ReadableStream<VideoFrame>;
+    try {
+      ({ readable } = new MediaStreamTrackProcessor({ track: this.stream.getVideoTracks()[0] }));
+    } catch {
+      this.release();
+      this.status('error');
+      return true;
+    }
     this.runId = ++runIds;
     const ended = new Promise<{ gotFrame: boolean; fatal?: boolean }>((r) => { this.ended = r; });
     this.worker.postMessage({ type: 'start', readable, id: this.runId }, [readable as unknown as Transferable]);
@@ -129,21 +138,11 @@ export function useBrowserCamera(sessionId: string | undefined, enabled: boolean
     // Made on the first start-camera: the model (~50 MB) only loads if the camera is used.
     let worker: Worker | null = null;
     let cam: BrowserCamera | null = null;
-    // Chrome's camera permission for this site is the camera permission here
-    // (the Windows Helper doesn't report one). A flip mid-interview becomes
-    // Cortex's "turned off camera access" alert, like the Mac Helper's.
-    let perm: PermissionStatus | null = null;
-    const reportPermission = () => {
-      if (perm && socket.connected) socket.emit('candidate-status', { sessionId, camera_granted: perm.state === 'granted' });
-    };
-    navigator.permissions?.query({ name: 'camera' as PermissionName }).then((s) => {
-      perm = s;
-      s.addEventListener('change', reportPermission);
-      reportPermission();
-    }).catch(() => {});
+    // Windows permissions are not checked or alerted on (product rule): if
+    // Chrome's camera permission is off, the camera reports "denied" when
+    // the interviewer turns it on, and that's all.
     socket.on('connect', () => {
       socket.emit('join-session', sessionId);
-      reportPermission();
     });
     // Re-sent on every reconnect while the camera is on: start once.
     socket.on('start-camera', () => {
@@ -162,7 +161,6 @@ export function useBrowserCamera(sessionId: string | undefined, enabled: boolean
       worker?.postMessage({ type: 'config', ...config });
     });
     return () => {
-      perm?.removeEventListener('change', reportPermission);
       cam?.stop();
       worker?.terminate();
       socket.disconnect();

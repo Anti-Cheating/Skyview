@@ -143,8 +143,9 @@ export default function LiveCamPlayer({
       const canvas = canvasRef.current;
       if (busy || !canvas) return;
       busy = true;
+      let bmp: ImageBitmap | null = null;
       try {
-        const bmp = await createImageBitmap(new Blob([f.jpeg], { type: 'image/jpeg' }));
+        bmp = await createImageBitmap(new Blob([f.jpeg], { type: 'image/jpeg' }));
         const { width: w, height: h } = bmp;
         if (canvas.width !== w) canvas.width = w;
         if (canvas.height !== h) canvas.height = h;
@@ -152,7 +153,6 @@ export default function LiveCamPlayer({
         if (!ctx) return;
         // Drawn as sent: Sentinel's view is already mirrored (selfie).
         ctx.drawImage(bmp, 0, 0);
-        bmp.close();
         if (arrowsRef.current) {
           const s = h / 720;
           const lw = Math.max(2, 3 * s);
@@ -168,6 +168,7 @@ export default function LiveCamPlayer({
       } catch {
         /* a bad frame is skipped; the next one redraws */
       } finally {
+        bmp?.close();
         busy = false;
       }
     });
@@ -261,7 +262,7 @@ export default function LiveCamPlayer({
   const overlay = !isConnected
     ? 'Reconnecting…'
     : !cameraState
-      ? "Waiting for the candidate's Trueyy Helper…"
+      ? "Waiting for the candidate's camera…"
       : cameraState !== 'live'
         ? STATE_TEXT[cameraState]
         : !hasFrame
