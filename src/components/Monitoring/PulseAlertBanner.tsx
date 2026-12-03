@@ -29,6 +29,8 @@ import {
   KeyboardIcon,
   ArrowDown01Icon,
   ArrowUp01Icon,
+  SquareLock02Icon,
+  SquareUnlock02Icon,
 } from '@hugeicons/core-free-icons';
 import { formatClock } from '../../utils/dateFormat';
 import type { PulseAlert, KeyboardAlert } from '../../hooks/useRiskSocket';
@@ -50,6 +52,12 @@ function kbIcon(type: string): IconSvgElement {
       return ArrowLeftRightIcon;
     case 'select_all_copy':
       return Copy01Icon;
+    case 'permission_revoked':
+      return SquareLock02Icon;
+    case 'dev_tools':
+      return SourceCodeIcon;
+    case 'permission_restored':
+      return SquareUnlock02Icon;
     case 'copy_paste_roundtrip':
     case 'paste_into_ai':
     case 'rapid_paste':

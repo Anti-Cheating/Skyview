@@ -12,7 +12,7 @@
  *
  * Steps:
  *   1. Trueyy Helper installed (detected via local /health)
- *   2. Permissions granted (screen recording + microphone)
+ *   2. Permissions granted (screen recording + microphone + keyboard + camera)
  *   3. Join Meeting — opens the meeting URL in a new tab
  */
 
@@ -48,6 +48,7 @@ import { ENV } from '../../config/env';
 import type { InterviewSession } from '../../types/interview.types';
 import { TOKENS } from '../../theme';
 import HelperDownloadCard from '../Monitoring/HelperDownloadCard';
+import { useBrowserCamera, useCameraPermission } from '../../hooks/useBrowserCamera';
 import ConsentScreen from '../Consent/ConsentScreen';
 import ConsentOutcome from '../Consent/ConsentOutcome';
 import JoinStepper, { type JoinStep } from '../Consent/JoinStepper';
@@ -135,6 +136,11 @@ export default function CandidateJoinPage() {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
 
   const helper = useHelper(2000);
+  // Windows: this tab runs the live camera, not the Helper (which would lock
+  // the meeting app out of the webcam). See useBrowserCamera.
+  const browserCam = detectHelperPlatform() === 'windows';
+  useBrowserCamera(interviewId, browserCam && consent === 'given');
+  const camPermission = useCameraPermission(browserCam);
   // Deliberately NO teardown on the candidate side — the candidate
   // usually clicks "Open meeting" and leaves the Skyview tab while the
   // interview continues in Zoom. Session lifetime ends when the
@@ -334,6 +340,16 @@ export default function CandidateJoinPage() {
     if (!ok) await openSettingsPane('accessibility');
     helper.refresh();
   };
+  const openCameraSettings = async () => {
+    // Windows camera access itself is off: Chrome can't get the webcam either.
+    if (!browserCam || helper.status?.camera_ok === false) {
+      const ok = await requestHelperPermission('camera');
+      if (!ok) await openSettingsPane('camera');
+      helper.refresh();
+      return;
+    }
+    await camPermission.request();
+  };
 
   // ── Render ────────────────────────────────────────────────────────
 
@@ -398,6 +414,12 @@ export default function CandidateJoinPage() {
   const screenOk = !!helper.status?.screen_recording_ok;
   const micOk = !!helper.status?.microphone_ok;
   const keyboardOk = !!helper.status?.keyboard_ok;
+  // Undefined = a Helper without the live camera: nothing to grant, no row.
+  // Windows also needs Chrome's own camera permission for this tab.
+  const cameraKnown = browserCam || helper.status?.camera_ok !== undefined;
+  const cameraOk = helper.status?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
+  // The camera is optional to join: it's used only if the interviewer turns
+  // it on, and Windows permissions are never a gate.
   const allPermissions = screenOk && micOk && keyboardOk;
   const monitoringState = !helper.installed
     ? 'pending'
@@ -520,9 +542,13 @@ export default function CandidateJoinPage() {
                       done={micOk} onEnable={openMicSettings} />
                     <PermissionRow title="Keyboard Access" desc="Required for keyboard activity monitoring"
                       done={keyboardOk} onEnable={openKeyboardSettings} />
+                    {cameraKnown && (
+                      <PermissionRow title="Camera" desc="Used only if your interviewer turns on the live camera; never recorded"
+                        done={cameraOk} onEnable={openCameraSettings} />
+                    )}
                     <Caption sx={{ display: 'block', color: TOKENS.textSecondary, mt: 1.5 }}>
                       {detectHelperPlatform() === 'windows'
-                        ? <>Enable <strong>Microphone access</strong> (and <strong>Let desktop apps access your microphone</strong>) in Windows Settings, then return here.</>
+                        ? <>Enable <strong>Microphone</strong> and <strong>Camera</strong> access (and <strong>Let desktop apps access</strong> each) in Windows Settings, then return here.</>
                         : <>Toggle <strong>Trueyy Helper</strong> ON in each pane, then return here.</>}
                     </Caption>
                   </>

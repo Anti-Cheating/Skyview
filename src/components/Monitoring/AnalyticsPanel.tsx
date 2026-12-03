@@ -35,6 +35,7 @@ import {
   KeyboardIcon,
   BrowserIcon,
   ArrowLeftRightIcon,
+  SquareLock02Icon,
 } from '@hugeicons/core-free-icons';
 import { TOKENS } from '../../theme';
 import { formatDateTime, formatClock } from '../../utils/dateFormat';
@@ -51,8 +52,10 @@ interface AnalyticsPanelProps {
   isMonitoring?: boolean;
   transcriptionOn?: boolean;
   analysisOn?: boolean;
+  cameraOn?: boolean;
   onToggleTranscription?: (next: boolean) => void;
   onToggleAnalysis?: (next: boolean) => void;
+  onToggleCamera?: (next: boolean) => void;
   onClose: () => void;
   participantId?: string;
 }
@@ -332,7 +335,8 @@ export function summarizeTimeline(
 
     const isSuspicious =
       /paste|storm|switch_storm/i.test(current.detail) ||
-      /claude|chatgpt|openai|copilot|aside/i.test(current.detail);
+      /claude|chatgpt|openai|copilot|aside/i.test(current.detail) ||
+      (current.kind === 'PERMISSION' && /turned off/i.test(current.detail));
 
     if (count > 1) {
       out.push({
@@ -359,6 +363,7 @@ export function summarizeTimeline(
 
 export function getTimelineEntryIcon(entry: { kind: string; detail: string }): IconSvgElement {
   if (entry.kind === 'VOICE') return Mic01Icon;
+  if (entry.kind === 'PERMISSION') return SquareLock02Icon;
   if (entry.kind === 'IMAGE') return Camera01Icon;
   if (entry.kind === 'KEYSTROKE') {
     if (/paste/i.test(entry.detail)) return ClipboardIcon;
@@ -953,8 +958,10 @@ export default function AnalyticsPanel({
   isMonitoring = false,
   transcriptionOn = false,
   analysisOn = false,
+  cameraOn = false,
   onToggleTranscription,
   onToggleAnalysis,
+  onToggleCamera,
   onClose: _onClose,
   participantId: _participantId,
   interview,
@@ -998,7 +1005,7 @@ export default function AnalyticsPanel({
           </Box>
         </Box>
         {(onToggleTranscription || onToggleAnalysis) && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, flexWrap: 'wrap' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flexWrap: 'wrap' }}>
             {interview?.provider_metadata?.join_url && (
               <Button
                 variant="outlined"
@@ -1088,6 +1095,25 @@ export default function AnalyticsPanel({
                 sx={{ m: 0 }}
               />
             </Tooltip>
+            {onToggleCamera && (
+              <Tooltip title="Show the candidate's webcam live, with eye arrows. Not recorded. Off releases their camera." arrow placement="top">
+                <FormControlLabel
+                  control={
+                    <Switch
+                      size="small"
+                      checked={cameraOn}
+                      onChange={(_, checked) => onToggleCamera(checked)}
+                      sx={{
+                        '& .MuiSwitch-switchBase.Mui-checked': { color: BRAND },
+                        '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: BRAND },
+                      }}
+                    />
+                  }
+                  label={<Typography sx={{ fontSize: '0.7rem', color: DARK_TEXT }}>Camera</Typography>}
+                  sx={{ m: 0 }}
+                />
+              </Tooltip>
+            )}
           </Box>
         )}
       </Box>
@@ -1630,7 +1656,7 @@ export function TranscriptFeed({
                       lineHeight: 1,
                     }}
                   >
-                    {formatDateTime(f.timestamp)}
+                    {formatClock(f.timestamp, { seconds: false })}
                   </Typography>
                 )}
               </Box>
