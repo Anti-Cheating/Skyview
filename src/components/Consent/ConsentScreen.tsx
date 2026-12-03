@@ -23,6 +23,7 @@ interface Props {
   onAgree: () => void;
   onDecline: () => void;
   busy?: boolean;
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
 
 const BRAND = TOKENS.brand;
@@ -54,7 +55,7 @@ const ASSURANCES = [
  *  Renders structured, branded content (recorded-item tiles + assurances).
  *  The `body` prop remains the source of truth for what's stored as
  *  evidence; this is the human-friendly presentation of the same terms. */
-export default function ConsentScreen({ body, version, companyName, onAgree, onDecline, busy }: Props) {
+export default function ConsentScreen({ body, version, companyName, onAgree, onDecline, busy, headingRef }: Props) {
   const recorded = consentCoversCamera(version) ? [...RECORDED, WEBCAM_ITEM] : RECORDED;
   return (
     <Box sx={{
@@ -71,7 +72,7 @@ export default function ConsentScreen({ body, version, companyName, onAgree, onD
           <ShieldIcon sx={{ fontSize: 20 }} />
         </Box>
         <Box>
-          <CardTitle component="h2" sx={{ m: 0, fontWeight: 700, color: TOKENS.textPrimary }}>
+          <CardTitle component="h2" ref={headingRef} tabIndex={-1} sx={{ m: 0, fontWeight: 700, color: TOKENS.textPrimary }}>
             Review &amp; agree to monitoring
           </CardTitle>
           <Caption sx={{ color: TOKENS.textSecondary }}>Required before this interview can start</Caption>

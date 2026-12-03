@@ -39,9 +39,10 @@ interface Props {
   mode?: 'install' | 'update';
   /** Newest published version — shown in the update copy when known. */
   latestVersion?: string | null;
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
 
-export default function HelperDownloadCard({ checking, onRetry, mode = 'install', latestVersion }: Props) {
+export default function HelperDownloadCard({ checking, onRetry, mode = 'install', latestVersion, headingRef }: Props) {
   const platform = detectHelperPlatform();
   const updating = mode === 'update';
 
@@ -106,7 +107,7 @@ export default function HelperDownloadCard({ checking, onRetry, mode = 'install'
         {/* Section heading rendered as a real <h2>. The page-level
             <h1> already exists in MonitoringView (or CandidateJoinPage's
             header), and this card is a section under it. */}
-        <CardTitle component="h2" sx={{ m: 0, mb: 0.75 }}>
+        <CardTitle component="h2" ref={headingRef} tabIndex={-1} sx={{ m: 0, mb: 0.75 }}>
           {updating ? 'Update Trueyy Helper' : 'Install Trueyy Helper'}
         </CardTitle>
         <Secondary sx={{ color: TOKENS.textSecondary, mb: 2 }}>

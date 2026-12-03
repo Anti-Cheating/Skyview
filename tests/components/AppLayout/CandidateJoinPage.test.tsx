@@ -103,6 +103,33 @@ describe('CandidateJoinPage — consent gate + stepper', () => {
     expect(await screen.findByText('Install Trueyy Helper')).toBeInTheDocument();
   });
 
+  test('moving to Install focuses its heading and announces the step', async () => {
+    consentText.mockResolvedValue(consentResponse(false));
+    consentGrant.mockResolvedValue({ success: true });
+    setHelper({ installed: false });
+    render(<CandidateJoinPage />);
+
+    // No focus theft on first load.
+    const consentHeading = await screen.findByRole('heading', { name: 'Review & agree to monitoring' });
+    expect(document.activeElement).not.toBe(consentHeading);
+    expect(screen.getByRole('status')).toHaveTextContent('Step 1 of 4: Consent');
+
+    await userEvent.click(await screen.findByRole('button', { name: /agree & continue/i }));
+
+    const heading = await screen.findByRole('heading', { name: 'Install Trueyy Helper' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 4: Install');
+  });
+
+  test('returning candidate landing on a later step does not move focus', async () => {
+    consentText.mockResolvedValue(consentResponse(true));
+    setHelper({ installed: true, status: { screen_recording_ok: false, microphone_ok: false, keyboard_ok: false } });
+    render(<CandidateJoinPage />);
+    const heading = await screen.findByRole('heading', { name: 'Grant permissions' });
+    expect(heading).not.toHaveFocus();
+    expect(screen.getByText('Step 3 of 4: Permissions')).toHaveAttribute('role', 'status');
+  });
+
   test('declining shows the declined recovery card', async () => {
     consentText.mockResolvedValue(consentResponse(false));
     consentDecline.mockResolvedValue({ success: true });

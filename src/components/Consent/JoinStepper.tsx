@@ -9,7 +9,7 @@ const LIGHT_BORDER = TOKENS.border;
 
 export type JoinStep = 'consent' | 'install' | 'permissions' | 'join';
 
-const STEPS: { key: JoinStep; label: string }[] = [
+export const JOIN_STEPS: { key: JoinStep; label: string }[] = [
   { key: 'consent', label: 'Consent' },
   { key: 'install', label: 'Install' },
   { key: 'permissions', label: 'Permissions' },
@@ -20,7 +20,7 @@ const STEPS: { key: JoinStep; label: string }[] = [
  *  directly under the page header. `current` is the active step; every
  *  step before it renders as complete (green check). */
 export default function JoinStepper({ current }: { current: JoinStep }) {
-  const currentIndex = STEPS.findIndex((s) => s.key === current);
+  const currentIndex = JOIN_STEPS.findIndex((s) => s.key === current);
 
   return (
     <Box component="nav" aria-label="Interview setup progress" sx={{
@@ -32,11 +32,11 @@ export default function JoinStepper({ current }: { current: JoinStep }) {
         display: 'flex', alignItems: 'center', width: '100%', maxWidth: 520,
         listStyle: 'none', m: 0, p: 0,
       }}>
-        {STEPS.map((step, i) => {
+        {JOIN_STEPS.map((step, i) => {
           const done = i < currentIndex;
           const active = i === currentIndex;
           return (
-            <Box component="li" key={step.key} aria-current={active ? 'step' : undefined} sx={{ display: 'flex', alignItems: 'center', flex: i < STEPS.length - 1 ? 1 : '0 0 auto' }}>
+            <Box component="li" key={step.key} aria-current={active ? 'step' : undefined} sx={{ display: 'flex', alignItems: 'center', flex: i < JOIN_STEPS.length - 1 ? 1 : '0 0 auto' }}>
               {/* Node */}
               <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
                 <Box sx={{
@@ -62,7 +62,7 @@ export default function JoinStepper({ current }: { current: JoinStep }) {
                 </Caption>
               </Box>
               {/* Connector */}
-              {i < STEPS.length - 1 && (
+              {i < JOIN_STEPS.length - 1 && (
                 <Box sx={{
                   flex: 1, height: 2, mx: 1, mb: 2.25, borderRadius: 1,
                   bgcolor: i < currentIndex ? BRAND : LIGHT_BORDER,

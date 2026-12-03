@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { visuallyHidden } from '@mui/utils';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
@@ -35,6 +36,7 @@ import { InterviewService } from '../../services/interview.service';
 import { SessionJoinService } from '../../services/sessionJoin.service';
 import { useAuth } from '../../contexts/AuthContext';
 import { useHelper } from '../../hooks/useHelper';
+import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import {
   openSettingsPane,
   requestHelperPermission,
@@ -50,7 +52,7 @@ import { useBrowserCamera, useCameraPermission } from '../../hooks/useBrowserCam
 import ConsentScreen from '../Consent/ConsentScreen';
 import ConsentOutcome from '../Consent/ConsentOutcome';
 import PermissionRow from '../Consent/PermissionRow';
-import JoinStepper, { type JoinStep } from '../Consent/JoinStepper';
+import JoinStepper, { JOIN_STEPS, type JoinStep } from '../Consent/JoinStepper';
 import { ConsentService, type ConsentText } from '../../services/consent.service';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 
@@ -350,6 +352,43 @@ export default function CandidateJoinPage() {
     await camPermission.request();
   };
 
+  // ── Derived UI state from helper status + local flags ──────────────
+  const screenOk = !!helper.status?.screen_recording_ok;
+  const micOk = !!helper.status?.microphone_ok;
+  const keyboardOk = !!helper.status?.keyboard_ok;
+  // Undefined = a Helper without the live camera: nothing to grant, no row.
+  // Windows also needs Chrome's own camera permission for this tab.
+  const cameraKnown = browserCam || helper.status?.camera_ok !== undefined;
+  const cameraOk = helper.status?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
+  // The camera is optional to join: it's used only if the interviewer turns
+  // it on, and Windows permissions are never a gate.
+  const allPermissions = screenOk && micOk && keyboardOk;
+  const monitoringState = !helper.installed
+    ? 'pending'
+    : allPermissions ? 'done' : 'permission-needed';
+
+  // Which of the 4 steps is active. Install + permissions self-complete
+  // from a returning candidate's machine, so re-consent (and repeat
+  // interviews) land straight on the last incomplete step.
+  //
+  // `outdated` re-enters the install step in "update" mode: the daemon
+  // normally self-updates within seconds of waking (then briefly drops
+  // off /health while launchd re-spawns it — installed stays sticky),
+  // so a candidate usually never sees it. It only surfaces when the
+  // silent update failed or the installed build predates the updater.
+  const currentStep: JoinStep =
+    consent !== 'given' ? 'consent'
+    : !helper.installed || helper.outdated ? 'install'
+    : !allPermissions ? 'permissions'
+    : 'join';
+
+  // Move focus to the new step's heading + announce it. Key is undefined
+  // until consent and the first helper check resolve, so the initial
+  // settle never steals focus on page load.
+  const stepsReady = consent !== 'loading' && (consent !== 'given' || !helper.checking);
+  const headingRef = useFocusOnChange<HTMLHeadingElement>(stepsReady ? currentStep : undefined);
+  const stepIndex = JOIN_STEPS.findIndex((st) => st.key === currentStep);
+
   // ── Render ────────────────────────────────────────────────────────
 
   if (loading) {
@@ -408,36 +447,6 @@ export default function CandidateJoinPage() {
       </Box>
     );
   }
-
-  // ── Derived UI state from helper status + local flags ──────────────
-  const screenOk = !!helper.status?.screen_recording_ok;
-  const micOk = !!helper.status?.microphone_ok;
-  const keyboardOk = !!helper.status?.keyboard_ok;
-  // Undefined = a Helper without the live camera: nothing to grant, no row.
-  // Windows also needs Chrome's own camera permission for this tab.
-  const cameraKnown = browserCam || helper.status?.camera_ok !== undefined;
-  const cameraOk = helper.status?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
-  // The camera is optional to join: it's used only if the interviewer turns
-  // it on, and Windows permissions are never a gate.
-  const allPermissions = screenOk && micOk && keyboardOk;
-  const monitoringState = !helper.installed
-    ? 'pending'
-    : allPermissions ? 'done' : 'permission-needed';
-
-  // Which of the 4 steps is active. Install + permissions self-complete
-  // from a returning candidate's machine, so re-consent (and repeat
-  // interviews) land straight on the last incomplete step.
-  //
-  // `outdated` re-enters the install step in "update" mode: the daemon
-  // normally self-updates within seconds of waking (then briefly drops
-  // off /health while launchd re-spawns it — installed stays sticky),
-  // so a candidate usually never sees it. It only surfaces when the
-  // silent update failed or the installed build predates the updater.
-  const currentStep: JoinStep =
-    consent !== 'given' ? 'consent'
-    : !helper.installed || helper.outdated ? 'install'
-    : !allPermissions ? 'permissions'
-    : 'join';
 
   const declinedOrRevoked = consent === 'declined' || consent === 'revoked';
 
@@ -498,6 +507,9 @@ export default function CandidateJoinPage() {
       ) : (
         <>
           <JoinStepper current={currentStep} />
+          <Box role="status" sx={visuallyHidden}>
+            {`Step ${stepIndex + 1} of ${JOIN_STEPS.length}: ${JOIN_STEPS[stepIndex].label}`}
+          </Box>
 
           {/* Step body — centered card per current step. */}
           <Box sx={{
@@ -506,6 +518,7 @@ export default function CandidateJoinPage() {
           }}>
             {currentStep === 'consent' && consentText && (
               <ConsentScreen
+                headingRef={headingRef}
                 body={consentText.body}
                 version={consentText.version}
                 companyName={interview.company?.name ?? null}
@@ -518,6 +531,7 @@ export default function CandidateJoinPage() {
 
             {currentStep === 'install' && (
               <HelperDownloadCard
+                headingRef={headingRef}
                 checking={helper.checking}
                 onRetry={() => helper.refresh()}
                 mode={helper.installed && helper.outdated ? 'update' : 'install'}
@@ -527,6 +541,7 @@ export default function CandidateJoinPage() {
 
             {currentStep === 'permissions' && (
               <SetupCard
+                headingRef={headingRef}
                 icon={<ShieldIcon sx={{ fontSize: 20 }} />}
                 title="Grant permissions"
                 subtitle="Enable each permission for Trueyy Helper, then this page updates automatically."
@@ -557,6 +572,7 @@ export default function CandidateJoinPage() {
 
             {currentStep === 'join' && (
               <SetupCard
+                headingRef={headingRef}
                 icon={<VideoCallIcon sx={{ fontSize: 20 }} />}
                 title={meetingOpened ? 'You’re all set' : 'Join your meeting'}
                 subtitle={meetingOpened
@@ -611,7 +627,8 @@ export default function CandidateJoinPage() {
 
 /** A plain white setup card (permissions / join) matching ConsentScreen's
  *  visual weight so the stepped flow feels consistent. */
-function SetupCard({ icon, title, subtitle, children }: {
+function SetupCard({ icon, title, subtitle, children, headingRef }: {
+  headingRef?: React.Ref<HTMLHeadingElement>;
   icon: React.ReactNode; title: string; subtitle: string; children: React.ReactNode;
 }) {
   return (
@@ -627,7 +644,7 @@ function SetupCard({ icon, title, subtitle, children }: {
       }}>
         {icon}
       </Box>
-      <CardTitle component="h2" sx={{ m: 0, mb: 0.5, fontWeight: 700 }}>{title}</CardTitle>
+      <CardTitle component="h2" ref={headingRef} tabIndex={-1} sx={{ m: 0, mb: 0.5, fontWeight: 700 }}>{title}</CardTitle>
       <Secondary sx={{ color: TOKENS.textSecondary, mb: 2.5 }}>{subtitle}</Secondary>
       {children}
     </Box>
