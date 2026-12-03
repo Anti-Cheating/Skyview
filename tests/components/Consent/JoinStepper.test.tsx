@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { expectNoAxeViolations } from '../../a11y';
 import JoinStepper from '../../../src/components/Consent/JoinStepper';
 
 describe('JoinStepper', () => {
@@ -34,5 +35,17 @@ describe('JoinStepper', () => {
     expect(screen.queryByText('2')).not.toBeInTheDocument();
     expect(screen.queryByText('3')).not.toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
+  });
+
+  test('is a labelled navigation list with current/completed semantics', async () => {
+    const { container } = render(<JoinStepper current="permissions" />);
+    const nav = screen.getByRole('navigation', { name: /interview setup progress/i });
+    const items = within(nav).getAllByRole('listitem');
+    expect(items).toHaveLength(4);
+    expect(items[2]).toHaveAttribute('aria-current', 'step');
+    expect(within(items[0]).getByText(/completed/i)).toBeInTheDocument();
+    expect(items[3]).not.toHaveAttribute('aria-current');
+    expect(items[0]).not.toHaveAttribute('aria-current');
+    await expectNoAxeViolations(container);
   });
 });
