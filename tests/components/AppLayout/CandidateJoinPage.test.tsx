@@ -142,6 +142,20 @@ describe('CandidateJoinPage — consent gate + stepper', () => {
     expect(screen.getByRole('button', { name: /i changed my mind/i })).toBeInTheDocument();
   });
 
+  test('declining moves focus to the declined heading; changing your mind returns to consent', async () => {
+    consentText.mockResolvedValue(consentResponse(false));
+    consentDecline.mockResolvedValue({ success: true });
+    render(<CandidateJoinPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /decline/i }));
+    const declined = await screen.findByRole('heading', { name: 'Monitoring declined', level: 2 });
+    await waitFor(() => expect(declined).toHaveFocus());
+
+    await userEvent.click(screen.getByRole('button', { name: /i changed my mind/i }));
+    const consentHeading = await screen.findByRole('heading', { name: 'Review & agree to monitoring' });
+    await waitFor(() => expect(consentHeading).toHaveFocus());
+  });
+
   test('with consent already given + helper missing → Install step', async () => {
     consentText.mockResolvedValue(consentResponse(true));
     setHelper({ installed: false });
@@ -217,6 +231,8 @@ describe('CandidateJoinPage — consent gate + stepper', () => {
     await userEvent.click(screen.getByRole('button', { name: /^withdraw consent$/i }));
 
     expect(consentRevoke).toHaveBeenCalledWith('round-1');
-    expect(await screen.findByText('Monitoring stopped')).toBeInTheDocument();
+    const stopped = await screen.findByRole('heading', { name: 'Monitoring stopped', level: 2 });
+    // Focus lands on the outcome heading, not the removed withdraw button.
+    await waitFor(() => expect(stopped).toHaveFocus());
   });
 });

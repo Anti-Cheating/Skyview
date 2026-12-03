@@ -394,7 +394,12 @@ export default function CandidateJoinPage() {
   // until consent and the first helper check resolve, so the initial
   // settle never steals focus on page load.
   const stepsReady = consent !== 'loading' && (consent !== 'given' || !helper.checking);
-  const headingRef = useFocusOnChange<HTMLHeadingElement>(stepsReady ? currentStep : undefined);
+  // Declined / withdrawn replace the stepper with an outcome card; key on
+  // the consent state there so Decline, Withdraw and "I changed my mind"
+  // also move focus to the new heading.
+  const declinedOrRevoked = consent === 'declined' || consent === 'revoked';
+  const focusKey = declinedOrRevoked ? consent : currentStep;
+  const headingRef = useFocusOnChange<HTMLHeadingElement>(stepsReady ? focusKey : undefined);
   const stepIndex = JOIN_STEPS.findIndex((st) => st.key === currentStep);
 
   // ── Render ────────────────────────────────────────────────────────
@@ -456,8 +461,6 @@ export default function CandidateJoinPage() {
     );
   }
 
-  const declinedOrRevoked = consent === 'declined' || consent === 'revoked';
-
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: '#F9FAFB' }}>
       {/* Header — context bar: back arrow, company logo, interview title. */}
@@ -494,6 +497,7 @@ export default function CandidateJoinPage() {
         <Box sx={{ flex: 1 }}>
           {consent === 'declined' ? (
             <ConsentOutcome
+              headingRef={headingRef}
               title="Monitoring declined"
               message="You've declined monitoring consent. Your interviewer has been notified — this interview can't proceed with integrity monitoring until you agree."
               actionLabel="I changed my mind — review again"
@@ -501,6 +505,7 @@ export default function CandidateJoinPage() {
             />
           ) : (
             <ConsentOutcome
+              headingRef={headingRef}
               title="Monitoring stopped"
               message="You withdrew your consent. Your interviewer has been notified and no further data is being recorded."
               actionLabel="Re-enable monitoring"
