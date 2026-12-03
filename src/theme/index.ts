@@ -23,12 +23,15 @@ export const TOKENS = {
   brandHover: '#3CB853',
   brandLight: '#6DE884',
   brandBg: 'rgba(76, 217, 100, 0.12)',
-  // brandText: legacy alias retained so existing imports don't break.
-  // Per design direction, inline links should match the button green
-  // (#4CD964) rather than a darkened variant — keep the alias mapped to
-  // TOKENS.brand and rely on `text-decoration: underline` for the
-  // accessibility hook on links.
-  brandText: '#4CD964',
+  // brandText: link/text colour on light surfaces. The brand fill (#4CD964)
+  // is only 1.84:1 on white, which fails WCAG 1.4.3; this darker green passes
+  // 4.5:1. Underlines still mark links.
+  brandText: '#15803D',
+  brandTextAA: '#15803D',
+  // Text/icons placed on the brand fill (>= 4.5:1 on brand and brandHover).
+  onBrand: '#0B1A10',
+  // Keyboard focus indicator (>= 3:1 on light surfaces).
+  focusRing: '#15803D',
 
   // Sidebar / dark chrome
   sidebar: '#0B1A10',
