@@ -47,6 +47,7 @@ import {
   type InviteRole,
   type TeamMember,
 } from '../../services/invites.service';
+import { useTabParam } from '../../hooks/useTabParam';
 
 type TabValue = 'members' | 'pending';
 
@@ -151,7 +152,7 @@ export default function TeamPage() {
   const userRole = user?.role;
   const canManage = userRole === 'Owner' || userRole === 'Admin' || userRole === 'System Admin';
 
-  const [tab, setTab] = useState<TabValue>('members');
+  const [tab, setTab] = useTabParam<TabValue>('tab', 'members');
   const [pending, setPending] = useState<PendingInvite[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);

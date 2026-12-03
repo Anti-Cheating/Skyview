@@ -17,6 +17,7 @@ import { useSnackbar } from '../../contexts/SnackbarContext';
 import { AdminService } from '../../services/admin.service';
 import ActionDialog from './ActionDialog';
 import PlanDialog from './PlanDialog';
+import { useTabParam } from '../../hooks/useTabParam';
 
 interface CompanyInfo {
   id: string; name: string; slug: string; status: string; created_at: string;
@@ -99,7 +100,7 @@ export default function CompanyDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const { showError, showSuccess } = useSnackbar();
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useTabParam<number>('tab', 0);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
 

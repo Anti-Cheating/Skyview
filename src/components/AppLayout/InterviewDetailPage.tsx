@@ -32,6 +32,7 @@ import { useSnackbar } from '../../contexts/SnackbarContext';
 import { PostAnalysisPanel } from '../PostAnalysis';
 import ActivityExplorer from '../PostAnalysis/ActivityExplorer';
 import AnalysisRunningAnimation from '../PostAnalysis/AnalysisRunningAnimation';
+import { useTabParam } from '../../hooks/useTabParam';
 
 function getInitials(first: string, last: string): string {
   return `${first?.[0] ?? ''}${last?.[0] ?? ''}`.toUpperCase();
@@ -293,10 +294,10 @@ export default function InterviewDetailPage() {
   // panel to poll for the in-flight result instead of fetching once.
   const [panelPending, setPanelPending] = useState(false);
   // Page tabs: Basic Info (interview + candidate cards) / Analysis (report).
-  const [tab, setTab] = useState<'info' | 'analysis' | 'activity'>('info');
+  const [tab, setTab] = useTabParam<'info' | 'analysis' | 'activity'>('tab', 'info');
   // The analysis panel mounts (and fetches) only after the Analysis tab is
   // first opened — data loads per tab selection, not eagerly on page load.
-  const [analysisMounted, setAnalysisMounted] = useState(false);
+  const [analysisMounted, setAnalysisMounted] = useState(tab === 'analysis');
   // Last status the embedded panel reported — drives the tab's loader and
   // when to reveal the report container.
   const [panelStatus, setPanelStatus] = useState<'loading' | 'ready' | 'error' | null>(null);

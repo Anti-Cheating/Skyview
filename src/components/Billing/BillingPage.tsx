@@ -10,6 +10,7 @@ import { BillingService } from '../../services/billing.service';
 import { UsageTab } from './UsageTab';
 import { BillingTab } from './BillingTab';
 import type { Subscription } from '../../types/billing.types';
+import { useTabParam } from '../../hooks/useTabParam';
 
 type TabValue = 'usage' | 'billing';
 
@@ -36,7 +37,7 @@ const TAB_SX = {
 export default function BillingPage() {
   const { user } = useAuth();
   const { showError } = useSnackbar();
-  const [tab, setTab] = useState<TabValue>('usage');
+  const [tab, setTab] = useTabParam<TabValue>('tab', 'usage');
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
 
