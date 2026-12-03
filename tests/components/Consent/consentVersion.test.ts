@@ -11,4 +11,10 @@ describe('consentCoversCamera', () => {
     expect(consentCoversCamera('2')).toBe(true);
     expect(consentCoversCamera('1.1.0')).toBe(true);
   });
+
+  test('malformed versions never cover the camera (matches the backend)', () => {
+    for (const v of ['abc', '1.x', 'v1.1', '1.1-beta', '', '1..1']) {
+      expect(consentCoversCamera(v)).toBe(false);
+    }
+  });
 });
