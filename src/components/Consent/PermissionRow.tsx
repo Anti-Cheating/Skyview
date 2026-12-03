@@ -20,8 +20,8 @@ export default function PermissionRow({ title, desc, done, onEnable }: Permissio
     <Box sx={{
       display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 1, mt: 0.75,
       borderRadius: '8px',
-      bgcolor: done ? 'rgba(76, 217, 100, 0.06)' : TOKENS.bg,
-      border: `1px solid ${done ? 'rgba(76, 217, 100, 0.3)' : TOKENS.border}`,
+      bgcolor: done ? TOKENS.brandBgSubtle : TOKENS.bg,
+      border: `1px solid ${done ? TOKENS.brandBorderSubtle : TOKENS.border}`,
     }}>
       <Box aria-hidden="true" sx={{
         width: 22, height: 22, borderRadius: '50%',

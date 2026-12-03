@@ -23,6 +23,9 @@ export const TOKENS = {
   brandHover: '#3CB853',
   brandLight: '#6DE884',
   brandBg: 'rgba(76, 217, 100, 0.12)',
+  // Subtle brand tint + border for "done" rows (decorative, not text).
+  brandBgSubtle: 'rgba(76, 217, 100, 0.06)',
+  brandBorderSubtle: 'rgba(76, 217, 100, 0.3)',
   // brandText: link/text colour on light surfaces. The brand fill (#4CD964)
   // is only 1.84:1 on white, which fails WCAG 1.4.3; this darker green passes
   // 4.5:1. Underlines still mark links.
