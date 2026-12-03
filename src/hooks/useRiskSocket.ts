@@ -26,7 +26,7 @@ export interface EvidenceCitation {
 
 export interface TimelineEntry {
   ts: number;
-  kind: 'APP' | 'KEYSTROKE' | 'VOICE' | 'IMAGE' | 'GAZE' | 'PERMISSION' | string;
+  kind: 'APP' | 'KEYSTROKE' | 'VOICE' | 'IMAGE' | 'PERMISSION' | string;
   /** Action label only — char count for copy/paste/type, never the actual
    *  text. Full content only ever appears in Evidence / the narrative. */
   detail: string;
@@ -46,8 +46,6 @@ export interface WindowResult {
     app_metadata?: ModalityRisk;
     keystroke?: ModalityRisk;
     voice?: ModalityRisk;
-    /** Webcam gaze — present only for windows with the camera on. */
-    gaze?: ModalityRisk;
   };
   correlations?: Correlation[];
   timeline_note?: string;
@@ -170,7 +168,6 @@ export interface CamFrame {
   /** Red arrow (eyes) and blue arrow (head), in arrow units. */
   eye?: [number, number];
   head?: [number, number];
-  warnings?: string[];
 }
 
 export interface UseRiskSocketReturn {

@@ -29,8 +29,6 @@ import {
   KeyboardIcon,
   ArrowDown01Icon,
   ArrowUp01Icon,
-  EyeIcon,
-  UserMultipleIcon,
   SquareLock02Icon,
   SquareUnlock02Icon,
 } from '@hugeicons/core-free-icons';
@@ -54,14 +52,6 @@ function kbIcon(type: string): IconSvgElement {
       return ArrowLeftRightIcon;
     case 'select_all_copy':
       return Copy01Icon;
-    case 'gaze_multiple_faces':
-      return UserMultipleIcon;
-    case 'gaze_eyes_away':
-    case 'gaze_head_turned':
-    case 'gaze_no_face':
-    case 'gaze_eyes_closed':
-    case 'gaze_head_moved':
-      return EyeIcon;
     case 'permission_revoked':
       return SquareLock02Icon;
     case 'dev_tools':

@@ -31,15 +31,6 @@ const MARGIN = 16;
 const POS_KEY = 'skyview:camPos';
 const ARROWS_KEY = 'skyview:camArrows';
 
-const WARNING_TEXT: Record<string, string> = {
-  'NO FACE': 'No face',
-  'MULTIPLE FACES': 'Multiple faces',
-  'HEAD MOVED': 'Head moved',
-  'HEAD TURNED': 'Head turned',
-  'EYES CLOSED': 'Eyes closed',
-  'EYES AWAY': 'Eyes away',
-};
-
 const STATE_TEXT: Record<CameraState, string> = {
   starting: 'Starting camera…',
   live: '',
@@ -113,7 +104,6 @@ export default function LiveCamPlayer({
   const arrowsRef = useRef(arrows);
   arrowsRef.current = arrows;
   const [pos, setPos] = useState(() => readJson(POS_KEY, { fx: 1, fy: 1 }));
-  const [warnings, setWarnings] = useState<string[]>([]);
   const [hasFrame, setHasFrame] = useState(false);
   const [stale, setStale] = useState(false);
   const lastFrameAt = useRef(0);
@@ -136,10 +126,6 @@ export default function LiveCamPlayer({
       lastFrameAt.current = Date.now();
       setStale(false);
       setHasFrame(true);
-      setWarnings((prev) => {
-        const next = f.warnings ?? [];
-        return prev.join() === next.join() ? prev : next;
-      });
       const canvas = canvasRef.current;
       if (busy || !canvas) return;
       busy = true;
@@ -326,13 +312,6 @@ export default function LiveCamPlayer({
         }}>
           <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#fff' }} />
           {isLive ? 'LIVE' : 'OFF'}
-        </Box>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, ml: 'auto', alignItems: 'flex-end' }} aria-live="polite">
-          {isLive && warnings.map((w) => (
-            <Box key={w} sx={{ fontSize: '0.65rem', fontWeight: 700, color: '#fff', bgcolor: 'rgba(220,38,38,0.9)', px: 0.75, py: 0.25, borderRadius: '4px' }}>
-              {WARNING_TEXT[w] ?? w}
-            </Box>
-          ))}
         </Box>
       </Box>
 
