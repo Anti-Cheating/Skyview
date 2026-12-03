@@ -45,6 +45,8 @@ describe('JoinStepper', () => {
     expect(items[2]).toHaveAttribute('aria-current', 'step');
     expect(within(items[0]).getByText(/completed/i)).toBeInTheDocument();
     expect(items[3]).not.toHaveAttribute('aria-current');
+    expect(within(items[2]).queryByText(/completed/i)).toBeNull();
+    expect(within(items[3]).queryByText(/completed/i)).toBeNull();
     expect(items[0]).not.toHaveAttribute('aria-current');
     await expectNoAxeViolations(container);
   });

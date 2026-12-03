@@ -45,9 +45,9 @@ export default function JoinStepper({ current }: { current: JoinStep }) {
                   fontSize: '0.78rem', fontWeight: 700, flexShrink: 0,
                   transition: 'all 0.2s ease',
                   ...(done
-                    ? { bgcolor: BRAND, color: '#fff' }
+                    ? { bgcolor: BRAND, color: TOKENS.onBrand }
                     : active
-                      ? { bgcolor: TOKENS.brandBg, color: BRAND, border: `2px solid ${BRAND}` }
+                      ? { bgcolor: TOKENS.brandBg, color: TOKENS.brandText, border: `2px solid ${BRAND}` }
                       : { bgcolor: TOKENS.bgCard, color: TOKENS.textSecondary, border: `2px solid ${LIGHT_BORDER}` }),
                 }}>
                   {done ? <CheckIcon aria-hidden sx={{ fontSize: 16 }} /> : i + 1}
