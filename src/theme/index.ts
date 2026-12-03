@@ -58,6 +58,9 @@ export const TOKENS = {
   // error buttons, and any TOKENS.error consumer.
   error: '#EF4444',
   errorLight: '#F87171',
+  // Error-coloured text on light surfaces (6.47:1 on white); TOKENS.error
+  // is only 3.76:1 there, so keep it for fills/icons.
+  errorText: '#B91C1C',
   warning: '#FACC15',
 } as const;
 

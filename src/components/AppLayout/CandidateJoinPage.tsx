@@ -667,7 +667,7 @@ function SetupCard({ icon, title, subtitle, children, headingRef }: {
 // ── Small helper components ─────────────────────────────────────────
 
 function Status({ busy, ok, err, text }: { busy?: boolean; ok?: boolean; err?: boolean; text: string }) {
-  const color = ok ? TOKENS.success : err ? TOKENS.error : TOKENS.textSecondary;
+  const color = ok ? TOKENS.successText : err ? TOKENS.errorText : TOKENS.textSecondary;
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       {busy && <CircularProgress size={12} sx={{ color: BRAND }} />}

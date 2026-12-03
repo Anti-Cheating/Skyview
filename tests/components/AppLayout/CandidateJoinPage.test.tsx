@@ -44,6 +44,7 @@ vi.mock('../../../src/services/helperBridge', () => ({
   getHelperDownloadUrl: () => 'https://downloads.trueyy.com/helper.dmg',
 }));
 
+import { TOKENS } from '../../../src/theme';
 import CandidateJoinPage from '../../../src/components/AppLayout/CandidateJoinPage';
 
 const interview = {
@@ -179,6 +180,16 @@ describe('CandidateJoinPage — consent gate + stepper', () => {
     expect(await screen.findByRole('button', { name: /open meeting/i })).toBeInTheDocument();
     // Withdraw stays available while monitoring is active.
     expect(screen.getByRole('button', { name: /withdraw monitoring consent/i })).toBeInTheDocument();
+  });
+
+  test('the "meeting opened" status uses AA-contrast success text', async () => {
+    consentText.mockResolvedValue(consentResponse(true));
+    setHelper({ installed: true, status: { screen_recording_ok: true, microphone_ok: true, keyboard_ok: true } });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<CandidateJoinPage />);
+    await userEvent.click(await screen.findByRole('button', { name: /open meeting/i }));
+    expect(await screen.findByText(/meeting opened — keep this tab open/i)).toHaveStyle({ color: TOKENS.successText });
+    open.mockRestore();
   });
 
   test('a transient null Helper status on the Join step keeps the step and focus', async () => {

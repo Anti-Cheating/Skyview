@@ -156,7 +156,7 @@ export default function HelperDownloadCard({ checking, onRetry, mode = 'install'
           )}
         </Box>
 
-        <Caption sx={{ display: 'block', color: TOKENS.textMuted, mt: 1.5 }}>
+        <Caption sx={{ display: 'block', color: TOKENS.textSecondary, mt: 1.5 }}>
           {updating ? 'Already updated it? Click ' : 'Already installed it? Click '}
           <Box component="span" sx={{ fontWeight: 600, color: TOKENS.textSecondary }}>Retry detection</Box>.
         </Caption>

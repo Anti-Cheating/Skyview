@@ -13,5 +13,8 @@ describe('contrast tokens', () => {
     expect(contrastRatio(TOKENS.brandText, TOKENS.bg)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(TOKENS.focusRing, TOKENS.bgCard)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(TOKENS.textSecondary, TOKENS.bgCard)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(TOKENS.textSecondary, TOKENS.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(TOKENS.successText, TOKENS.bgCard)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(TOKENS.errorText, TOKENS.bgCard)).toBeGreaterThanOrEqual(4.5);
   });
 });
