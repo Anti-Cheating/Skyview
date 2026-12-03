@@ -167,6 +167,44 @@ describe('CandidateJoinPage — consent gate + stepper', () => {
     expect(screen.getByRole('button', { name: /withdraw monitoring consent/i })).toBeInTheDocument();
   });
 
+  test('a transient null Helper status on the Join step keeps the step and focus', async () => {
+    consentText.mockResolvedValue(consentResponse(true));
+    const granted = { screen_recording_ok: true, microphone_ok: true, keyboard_ok: true };
+    setHelper({ installed: true, status: granted });
+    const { rerender } = render(<CandidateJoinPage />);
+
+    const openBtn = await screen.findByRole('button', { name: /open meeting/i });
+    openBtn.focus();
+    expect(screen.getByText('Step 4 of 4: Join')).toBeInTheDocument();
+
+    // One failed /status poll (e.g. daemon restarting after self-update).
+    setHelper({ installed: true, status: null });
+    rerender(<CandidateJoinPage />);
+    expect(screen.queryByText('Grant permissions')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Step 3 of 4/)).not.toBeInTheDocument();
+    expect(openBtn).toHaveFocus();
+
+    // Status comes back.
+    setHelper({ installed: true, status: granted });
+    rerender(<CandidateJoinPage />);
+    expect(screen.getByText('Step 4 of 4: Join')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /open meeting/i })).toHaveFocus();
+  });
+
+  test('the step announcement stays empty until the first Helper check resolves', async () => {
+    consentText.mockResolvedValue(consentResponse(true));
+    setHelper({ installed: false, checking: true });
+    const { rerender } = render(<CandidateJoinPage />);
+    await screen.findByText('Install Trueyy Helper');
+    const live = screen.getAllByRole('status').find((el) => el.textContent === '' || /Step/.test(el.textContent ?? ''));
+    expect(live).toBeDefined();
+    expect(live!).toHaveTextContent(/^$/);
+
+    setHelper({ installed: true, checking: false, status: { screen_recording_ok: true, microphone_ok: true, keyboard_ok: true } });
+    rerender(<CandidateJoinPage />);
+    expect(await screen.findByText('Step 4 of 4: Join')).toBeInTheDocument();
+  });
+
   test('withdrawing on the Join step opens the confirm dialog then revokes', async () => {
     consentText.mockResolvedValue(consentResponse(true));
     consentRevoke.mockResolvedValue({ success: true });

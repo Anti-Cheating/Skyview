@@ -353,13 +353,21 @@ export default function CandidateJoinPage() {
   };
 
   // ── Derived UI state from helper status + local flags ──────────────
-  const screenOk = !!helper.status?.screen_recording_ok;
-  const micOk = !!helper.status?.microphone_ok;
-  const keyboardOk = !!helper.status?.keyboard_ok;
+  // A single failed /health or /status poll (e.g. the daemon restarting
+  // after a self-update) nulls helper.status while `installed` stays
+  // sticky. Hold the last known status through that gap so the step
+  // doesn't flip Join → Permissions → Join (moving focus and announcing
+  // each flip). Set-state-during-render keeps it in the same commit.
+  const [lastStatus, setLastStatus] = useState(helper.status);
+  if (helper.status && helper.status !== lastStatus) setLastStatus(helper.status);
+  const permStatus = helper.status ?? (helper.installed ? lastStatus : null);
+  const screenOk = !!permStatus?.screen_recording_ok;
+  const micOk = !!permStatus?.microphone_ok;
+  const keyboardOk = !!permStatus?.keyboard_ok;
   // Undefined = a Helper without the live camera: nothing to grant, no row.
   // Windows also needs Chrome's own camera permission for this tab.
-  const cameraKnown = browserCam || helper.status?.camera_ok !== undefined;
-  const cameraOk = helper.status?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
+  const cameraKnown = browserCam || permStatus?.camera_ok !== undefined;
+  const cameraOk = permStatus?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
   // The camera is optional to join: it's used only if the interviewer turns
   // it on, and Windows permissions are never a gate.
   const allPermissions = screenOk && micOk && keyboardOk;
@@ -508,7 +516,7 @@ export default function CandidateJoinPage() {
         <>
           <JoinStepper current={currentStep} />
           <Box role="status" sx={visuallyHidden}>
-            {`Step ${stepIndex + 1} of ${JOIN_STEPS.length}: ${JOIN_STEPS[stepIndex].label}`}
+            {stepsReady ? `Step ${stepIndex + 1} of ${JOIN_STEPS.length}: ${JOIN_STEPS[stepIndex].label}` : ''}
           </Box>
 
           {/* Step body — centered card per current step. */}
