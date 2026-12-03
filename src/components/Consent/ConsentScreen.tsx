@@ -8,7 +8,7 @@ import {
   Videocam as WebcamIcon,
   CheckCircle as CheckIcon,
 } from '@mui/icons-material';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { TOKENS } from '../../theme';
 import { CardTitle, Secondary, Caption } from '../layout/Typography';
 import { ActionButton } from '../common/ActionButton';
@@ -16,7 +16,8 @@ import { consentCoversCamera } from './consentVersion';
 
 interface Props {
   body: string;
-  /** Stored on the consent record for evidence; not shown to the candidate. */
+  /** Stored on the consent record for evidence. Not shown as text; it only
+   *  decides whether the webcam item is listed (v1.1+). */
   version: string;
   companyName?: string | null;
   companyLogoUrl?: string | null;
@@ -31,7 +32,7 @@ const BRAND_BG = TOKENS.brandBg;
 const LIGHT_BG = TOKENS.bgCard;
 const LIGHT_BORDER = TOKENS.border;
 
-// The four things recorded — branded tiles rather than a text bullet list.
+// Always-recorded items, shown as branded tiles. v1.1+ adds WEBCAM_ITEM.
 const RECORDED = [
   { icon: <ScreenIcon />, label: 'Screen & open apps', desc: 'Your screen and the titles of applications you have open' },
   { icon: <MicIcon />, label: 'Microphone', desc: 'Your microphone audio during the interview' },
@@ -52,11 +53,12 @@ const ASSURANCES = [
 ];
 
 /** Consent step body — a card that slots under the page header + stepper.
- *  Renders structured, branded content (recorded-item tiles + assurances).
- *  The `body` prop remains the source of truth for what's stored as
- *  evidence; this is the human-friendly presentation of the same terms. */
+ *  The tiles and assurances are a summary; the full stored `body` (the
+ *  text the candidate agrees to) is shown below them in a scrollable
+ *  region. */
 export default function ConsentScreen({ body, version, companyName, onAgree, onDecline, busy, headingRef }: Props) {
   const recorded = consentCoversCamera(version) ? [...RECORDED, WEBCAM_ITEM] : RECORDED;
+  const fullTextId = useId();
   return (
     <Box sx={{
       width: 600, maxWidth: '100%', bgcolor: LIGHT_BG,
@@ -118,12 +120,12 @@ export default function ConsentScreen({ body, version, companyName, onAgree, onD
           ))}
         </Box>
 
-        <Box component="h3" sx={{ m: 0, mt: 2.5, mb: 1, fontSize: '0.95rem', fontWeight: 700, color: TOKENS.textPrimary }}>
+        <Box component="h3" id={fullTextId} sx={{ m: 0, mt: 2.5, mb: 1, fontSize: '0.95rem', fontWeight: 700, color: TOKENS.textPrimary }}>
           Full consent text
         </Box>
         <Box
           role="region"
-          aria-label="Full consent text"
+          aria-labelledby={fullTextId}
           tabIndex={0}
           sx={{
             maxHeight: 240, overflowY: 'auto', p: 1.5, mb: 1,

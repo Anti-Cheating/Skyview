@@ -55,6 +55,10 @@ describe('ConsentScreen', () => {
     render(<ConsentScreen {...baseProps} body={'Line A\n\nLine B'} version="1.1" />);
     const region = screen.getByRole('region', { name: /full consent text/i });
     expect(region).toHaveAttribute('tabindex', '0');
+    // Named by its visible h3, not a duplicate aria-label.
+    const heading = screen.getByRole('heading', { level: 3, name: 'Full consent text' });
+    expect(region).not.toHaveAttribute('aria-label');
+    expect(region).toHaveAttribute('aria-labelledby', heading.id);
     expect(within(region).getByText(/Line A/)).toBeInTheDocument();
     expect(screen.getByText('Webcam')).toBeInTheDocument();
   });
