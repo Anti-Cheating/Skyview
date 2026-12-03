@@ -27,11 +27,9 @@ import {
 import { ActionButton } from '../common/ActionButton';
 import { CardTitle, Secondary, Caption } from '../layout/Typography';
 import {
-  CheckCircle as CheckIcon,
   ArrowBack as ArrowBackIcon,
   Shield as ShieldIcon,
   VideoCall as VideoCallIcon,
-  Schedule as PendingIcon,
 } from '@mui/icons-material';
 import { InterviewService } from '../../services/interview.service';
 import { SessionJoinService } from '../../services/sessionJoin.service';
@@ -51,6 +49,7 @@ import HelperDownloadCard from '../Monitoring/HelperDownloadCard';
 import { useBrowserCamera, useCameraPermission } from '../../hooks/useBrowserCamera';
 import ConsentScreen from '../Consent/ConsentScreen';
 import ConsentOutcome from '../Consent/ConsentOutcome';
+import PermissionRow from '../Consent/PermissionRow';
 import JoinStepper, { type JoinStep } from '../Consent/JoinStepper';
 import { ConsentService, type ConsentText } from '../../services/consent.service';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
@@ -643,46 +642,6 @@ function Status({ busy, ok, err, text }: { busy?: boolean; ok?: boolean; err?: b
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       {busy && <CircularProgress size={12} sx={{ color: BRAND }} />}
       <Secondary sx={{ color }}>{text}</Secondary>
-    </Box>
-  );
-}
-
-
-function PermissionRow({ title, desc, done, onEnable }: {
-  title: string; desc: string; done: boolean; onEnable: () => void;
-}) {
-  return (
-    <Box sx={{
-      display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 1, mt: 0.75,
-      borderRadius: '8px',
-      bgcolor: done ? 'rgba(76, 217, 100, 0.06)' : '#FAFAFA',
-      border: `1px solid ${done ? 'rgba(76, 217, 100, 0.3)' : LIGHT_BORDER}`,
-    }}>
-      <Box sx={{
-        width: 22, height: 22, borderRadius: '50%',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        bgcolor: done ? BRAND : '#E5E7EB', color: done ? '#fff' : '#6B7280',
-        fontSize: '0.7rem', fontWeight: 700, flexShrink: 0,
-      }}>
-        {/* Was a literal '⏳' emoji which renders inconsistently across
-            platforms (Apple/Win/Linux glyphs differ) and has no
-            accessible name. PendingIcon (Schedule outline) is part of
-            MUI's icon set so it inherits the same look as CheckIcon. */}
-        {done ? <CheckIcon sx={{ fontSize: 14 }} /> : <PendingIcon sx={{ fontSize: 14 }} />}
-      </Box>
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Secondary sx={{ fontWeight: 600, color: done ? '#065F46' : TOKENS.textPrimary }}>
-          {title}
-        </Secondary>
-        <Caption sx={{ display: 'block', color: TOKENS.textSecondary }}>
-          {done ? 'Granted to Trueyy Helper' : desc}
-        </Caption>
-      </Box>
-      {!done && (
-        <ActionButton onClick={onEnable} sx={{ px: 1.25, py: 0.25, fontSize: '0.688rem', flexShrink: 0 }}>
-          Enable
-        </ActionButton>
-      )}
     </Box>
   );
 }

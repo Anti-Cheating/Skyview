@@ -51,6 +51,8 @@ export const TOKENS = {
 
   // Status
   success: '#059669',
+  // Success-coloured text on light surfaces (7.68:1 on white).
+  successText: '#065F46',
   // Softer red than red-600 (#DC2626) — reads clearly as "error" without
   // feeling like a critical alarm. Used by the snackbar, filled Alerts,
   // error buttons, and any TOKENS.error consumer.
