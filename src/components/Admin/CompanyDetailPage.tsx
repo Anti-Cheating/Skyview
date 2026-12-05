@@ -2,6 +2,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Box, Card, CardContent, Chip, Tabs, Tab, Alert, CircularProgress, Typography,
+  Button,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
 } from '@mui/material';
 import {
   ArrowBack as ArrowBackIcon,
@@ -18,10 +24,14 @@ import { AdminService } from '../../services/admin.service';
 import ActionDialog from './ActionDialog';
 import PlanDialog from './PlanDialog';
 import { useTabParam } from '../../hooks/useTabParam';
+import { coverageStyle } from '../Mfa/coverage';
 
 interface CompanyInfo {
   id: string; name: string; slug: string; status: string; created_at: string;
   website: string | null; location: string | null; billing_contact_email: string | null;
+  /** Company-wide two-factor requirement. */
+  require_mfa?: boolean;
+  require_mfa_set_at?: string | null;
 }
 interface Counts { users: number; interview_sessions: number; interview_processes: number; }
 interface Subscription {
@@ -36,6 +46,8 @@ interface Overview {
 interface UserRow {
   id: string; email: string; name: string | null; status: string;
   verified: boolean; created_at: string; roles: string[];
+  /** totp = authenticator, google = satisfied by Google sign-in, none = password only. */
+  mfa?: 'totp' | 'google' | 'none';
 }
 interface PaymentRow { id: string; amount: number; currency: string; status: string; paid_at: string | null; created_at: string; }
 interface InvoiceRow { id: string; period: string; total_usd: number; status: string; created_at: string; }
@@ -106,6 +118,13 @@ export default function CompanyDetailPage() {
 
   const [overview, setOverview] = useState<Overview | null>(null);
   const [users, setUsers] = useState<UserRow[]>([]);
+  // Break-glass two-factor reset. Typed confirmation rather than a plain
+  // "are you sure", because this is a destructive action on a row in a table
+  // and a misclick would strip the wrong person's second factor.
+  const [mfaTarget, setMfaTarget] = useState<UserRow | null>(null);
+  const [mfaConfirm, setMfaConfirm] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [mfaMsg, setMfaMsg] = useState('');
   const [billing, setBilling] = useState<BillingData | null>(null);
   const [interviews, setInterviews] = useState<InterviewsData | null>(null);
   const [webhooks, setWebhooks] = useState<WebhooksData | null>(null);
@@ -181,8 +200,38 @@ export default function CompanyDetailPage() {
       { key: 'roles', header: 'Roles', hideOn: 'mobile', render: (u) => <Box sx={{ color: TOKENS.textSecondary }}>{(u.roles ?? []).join(', ') || '—'}</Box> },
       { key: 'verified', header: 'Verified', width: 100, render: (u) => <Box sx={{ color: TOKENS.textSecondary }}>{u.verified ? 'Yes' : 'No'}</Box> },
       { key: 'created', header: 'Created', width: 120, hideOn: 'mobile', render: (u) => <Caption sx={{ color: TOKENS.textSecondary, fontSize: '0.8125rem' }}>{fmtDate(u.created_at)}</Caption> },
+      {
+        key: 'coverage',
+        header: '2FA',
+        width: 130,
+        render: (u) => {
+          const style = coverageStyle(u.mfa ?? 'none', !!overview?.company.require_mfa);
+          return (
+            <Chip size="small" label={style.label} sx={{ height: 20, fontSize: '0.7rem', fontWeight: 600, bgcolor: style.bg, color: style.fg }} />
+          );
+        },
+      },
+      {
+        key: 'mfaAction',
+        header: '',
+        width: 100,
+        align: 'right',
+        // Only offer a reset where there is an enrolment to clear. A Google
+        // or password-only user has nothing to reset, and showing the button
+        // anyway invites a pointless destructive click.
+        render: (u) =>
+          u.mfa === 'totp' ? (
+            <Button
+              size="small"
+              onClick={() => { setMfaConfirm(''); setMfaMsg(''); setMfaTarget(u); }}
+              sx={{ fontSize: '0.75rem', textTransform: 'none', minWidth: 0, whiteSpace: 'nowrap' }}
+            >
+              Reset 2FA
+            </Button>
+          ) : null,
+      },
     ],
-    []
+    [overview?.company.require_mfa]
   );
 
   const paymentColumns = useMemo<DataTableColumn<PaymentRow>[]>(
@@ -258,6 +307,13 @@ export default function CompanyDetailPage() {
             <Chip label="Self-hosted" size="small" sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600, bgcolor: TOKENS.brandBg, color: '#047857' }} />
           ) : (
             <Chip label="Cloud" size="small" variant="outlined" sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600, borderColor: TOKENS.border, color: TOKENS.textSecondary }} />
+          )}
+          {/* Whether this tenant mandates two-factor. Without it, staff see a
+              Reset button on every row with no idea what the policy even is. */}
+          {overview?.company.require_mfa ? (
+            <Chip label="2FA required" size="small" sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600, bgcolor: TOKENS.brandBg, color: '#047857' }} />
+          ) : (
+            <Chip label="2FA optional" size="small" variant="outlined" sx={{ height: 22, fontSize: '0.7rem', fontWeight: 600, borderColor: TOKENS.border, color: TOKENS.textSecondary }} />
           )}
         </Box>
         <Box sx={{ display: 'flex', gap: 1 }}>
@@ -368,6 +424,61 @@ export default function CompanyDetailPage() {
           <StatCard label="Pending verifications" value={security?.pending_verifications ?? 0} icon={<VideocamIcon sx={{ fontSize: 24, color: '#6B7280' }} />} bgColor="rgba(107, 114, 128, 0.12)" />
         </Box>
       )}
+
+      <Dialog open={!!mfaTarget} onClose={() => !mfaBusy && setMfaTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontSize: '1rem', fontWeight: 600 }}>Reset two-factor</DialogTitle>
+        <DialogContent>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 0.5 }}>
+            <Alert severity="warning" sx={{ borderRadius: '10px' }}>
+              Break-glass. Use this only when nobody inside the company can reset
+              the user themselves, such as a locked-out sole Owner.
+            </Alert>
+            <Caption sx={{ color: TOKENS.textSecondary }}>
+              Clears their authenticator and recovery codes and signs them out
+              everywhere. Type their email to confirm.
+            </Caption>
+            <TextField
+              size="small"
+              fullWidth
+              placeholder={mfaTarget?.email ?? ''}
+              value={mfaConfirm}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setMfaConfirm(e.target.value)}
+              autoFocus
+            />
+            {mfaMsg && <Alert severity="error" sx={{ borderRadius: '10px' }}>{mfaMsg}</Alert>}
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <ActionButton variant="secondary" onClick={() => setMfaTarget(null)} disabled={mfaBusy}>
+            Cancel
+          </ActionButton>
+          <ActionButton
+            loading={mfaBusy}
+            disabled={
+              mfaBusy ||
+              mfaConfirm.trim().toLowerCase() !== (mfaTarget?.email ?? '').toLowerCase()
+            }
+            onClick={async () => {
+              if (!mfaTarget || !id) return;
+              setMfaBusy(true);
+              setMfaMsg('');
+              try {
+                const r = await AdminService.resetUserMfa(id, mfaTarget.id, mfaConfirm.trim());
+                if (!r.success) { setMfaMsg(r.message || 'Reset failed'); return; }
+                setMfaTarget(null);
+                const us = await AdminService.companyUsers(id);
+                setUsers(us.data?.users ?? []);
+              } catch (e: any) {
+                setMfaMsg(e?.data?.error || e?.message || 'Reset failed');
+              } finally {
+                setMfaBusy(false);
+              }
+            }}
+          >
+            Reset
+          </ActionButton>
+        </DialogActions>
+      </Dialog>
 
       <ActionDialog
         open={!!action}

@@ -1,15 +1,30 @@
 import { ApiService } from './api.service';
 import { API_ENDPOINTS, STORAGE_KEYS } from '../config/constants';
 import type { User, AuthResponse, LoginCredentials, SignupCredentials } from '../types/auth.types';
+import { isMfaChallenge, type LoginOutcome, type Session } from '../types/mfa.types';
 
 export class AuthService {
-  static async login(credentials: LoginCredentials): Promise<AuthResponse['data']> {
-    const response = await ApiService.post<AuthResponse['data']>(API_ENDPOINTS.AUTH.LOGIN, credentials);
+  /**
+   * Sign in with a password.
+   *
+   * Returns either a real session or an MFA challenge. A challenge carries no
+   * tokens, so nothing is stored and the caller must finish with
+   * `completeMfa`. Callers have to narrow with `isMfaChallenge`, which is what
+   * stops a challenge ever being mistaken for a signed-in state.
+   */
+  static async login(credentials: LoginCredentials): Promise<LoginOutcome> {
+    const response = await ApiService.post<LoginOutcome>(API_ENDPOINTS.AUTH.LOGIN, credentials);
     if (response.success && response.data) {
+      if (isMfaChallenge(response.data)) return response.data;
       this.storeAuthData(response.data);
       return response.data;
     }
     throw new Error(response.message || 'Login failed');
+  }
+
+  /** Persist a session produced by finishing a second-factor challenge. */
+  static storeSession(session: Session): void {
+    this.storeAuthData(session as AuthResponse['data']);
   }
 
   /**
@@ -126,15 +141,19 @@ export class AuthService {
    * existing DB state and returns `requiresOnboarding=true` for
    * brand-new users.
    */
-  static async googleLogin(accessToken: string): Promise<AuthResponse['data'] & {
-    requiresOnboarding?: boolean;
-  }> {
-    const response = await ApiService.post<AuthResponse['data'] & {
-      requiresOnboarding?: boolean;
-    }>('/auth/google', { accessToken });
+  static async googleLogin(accessToken: string): Promise<
+    (LoginOutcome & { requiresOnboarding?: boolean })
+  > {
+    const response = await ApiService.post<
+      LoginOutcome & { requiresOnboarding?: boolean }
+    >('/auth/google', { accessToken });
     if (!response.success || !response.data) {
       throw new Error(response.message || 'Google sign-in failed');
     }
+    // Google satisfies a company-wide mandate, but a user who deliberately
+    // enrolled TOTP is still challenged. That response carries no tokens, so
+    // it must not be stored as a session.
+    if (isMfaChallenge(response.data)) return response.data;
     AuthService.storeAuthData(response.data);
     return response.data;
   }

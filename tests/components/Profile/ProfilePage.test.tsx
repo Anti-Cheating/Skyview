@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 let authUser: any = null;
 vi.mock('../../../src/contexts/AuthContext', () => ({
@@ -7,7 +8,7 @@ vi.mock('../../../src/contexts/AuthContext', () => ({
 }));
 
 // Stub the heavy children — this suite only exercises ProfilePage's
-// role-based layout gating.
+// role-based tab gating, not what the cards render.
 vi.mock('../../../src/components/Profile/PersonalTab', () => ({ default: () => <div data-testid="personal-tab" /> }));
 vi.mock('../../../src/components/Profile/CompanyTab', () => ({
   default: ({ companyId }: { companyId: string }) => (
@@ -15,6 +16,8 @@ vi.mock('../../../src/components/Profile/CompanyTab', () => ({
   ),
 }));
 vi.mock('../../../src/components/Settings/BrandingPage', () => ({ default: () => <div data-testid="branding" /> }));
+vi.mock('../../../src/components/Profile/TwoFactorCard', () => ({ default: () => <div data-testid="two-factor" /> }));
+vi.mock('../../../src/components/Profile/TwoFactorPolicyCard', () => ({ default: () => <div data-testid="team-security" /> }));
 
 import ProfilePage from '../../../src/components/Profile/ProfilePage';
 
@@ -28,19 +31,60 @@ describe('ProfilePage', () => {
     expect(screen.getByText('Please sign in.')).toBeInTheDocument();
   });
 
-  test('an Owner with a company sees the company + branding cards', () => {
+  test('opens on Personal, and only that tab is mounted', () => {
+    // Tabs render lazily on purpose: Security fetches two endpoints, and
+    // opening Profile to change your name should not pay for that.
     authUser = { role: 'Owner', company_id: 'co-1' };
     render(<ProfilePage />);
     expect(screen.getByTestId('personal-tab')).toBeInTheDocument();
+    expect(screen.queryByTestId('company-tab')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('two-factor')).not.toBeInTheDocument();
+  });
+
+  test('an Owner gets Company, which carries the company id and branding', async () => {
+    authUser = { role: 'Owner', company_id: 'co-1' };
+    render(<ProfilePage />);
+    await userEvent.click(screen.getByRole('tab', { name: /company/i }));
     expect(screen.getByTestId('company-tab')).toHaveTextContent('co-1');
     expect(screen.getByTestId('branding')).toBeInTheDocument();
   });
 
-  test('a Member sees only the personal card', () => {
+  test('a Member has no Company tab at all', () => {
     authUser = { role: 'Member', company_id: 'co-1' };
     render(<ProfilePage />);
-    expect(screen.getByTestId('personal-tab')).toBeInTheDocument();
-    expect(screen.queryByTestId('company-tab')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('branding')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /personal/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /security/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /company/i })).not.toBeInTheDocument();
+  });
+
+  test('an Owner sees both their own factor and the team policy', async () => {
+    authUser = { role: 'Owner', company_id: 'co-1' };
+    render(<ProfilePage />);
+    await userEvent.click(screen.getByRole('tab', { name: /security/i }));
+    expect(screen.getByTestId('two-factor')).toBeInTheDocument();
+    expect(screen.getByTestId('team-security')).toBeInTheDocument();
+  });
+
+  test('an Admin also manages the team policy', async () => {
+    authUser = { role: 'Admin', company_id: 'co-1' };
+    render(<ProfilePage />);
+    await userEvent.click(screen.getByRole('tab', { name: /security/i }));
+    expect(screen.getByTestId('team-security')).toBeInTheDocument();
+  });
+
+  test('a Member sees their own factor but not the team policy', async () => {
+    authUser = { role: 'Member', company_id: 'co-1' };
+    render(<ProfilePage />);
+    await userEvent.click(screen.getByRole('tab', { name: /security/i }));
+    expect(screen.getByTestId('two-factor')).toBeInTheDocument();
+    expect(screen.queryByTestId('team-security')).not.toBeInTheDocument();
+  });
+
+  test('a candidate with no company gets no team policy', async () => {
+    authUser = { role: 'Owner', company_id: null };
+    render(<ProfilePage />);
+    await userEvent.click(screen.getByRole('tab', { name: /security/i }));
+    expect(screen.getByTestId('two-factor')).toBeInTheDocument();
+    expect(screen.queryByTestId('team-security')).not.toBeInTheDocument();
   });
 });
