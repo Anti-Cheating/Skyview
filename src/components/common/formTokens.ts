@@ -141,11 +141,12 @@ const BUTTON_BASE = {
   fontSize: '0.8rem',
   whiteSpace: 'nowrap' as const,
   // Default-removes the dotted outline, then re-adds a clear keyboard ring
-  // via :focus-visible only (mouse clicks stay clean). 3px ring matches
-  // the input focus ring above so the visual language is consistent.
+  // via :focus-visible only (mouse clicks stay clean). 2px solid ring keeps
+  // 3:1 contrast against adjacent colours (WCAG 2.4.11 / 1.4.11).
   outline: 'none',
   '&:focus-visible': {
-    boxShadow: '0 0 0 3px rgba(76, 217, 100, 0.35)',
+    outline: `2px solid ${TOKENS.focusRing}`,
+    outlineOffset: 2,
   },
 };
 
@@ -153,7 +154,7 @@ const BUTTON_BASE = {
 export const PRIMARY_BUTTON_SX: SxProps<Theme> = {
   ...BUTTON_BASE,
   bgcolor: TOKENS.brand,
-  color: '#FFFFFF',
+  color: TOKENS.onBrand,
   boxShadow: 'none',
   '&:hover': {
     bgcolor: TOKENS.brandHover,

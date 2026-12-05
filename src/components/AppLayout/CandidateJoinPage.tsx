@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { visuallyHidden } from '@mui/utils';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
@@ -27,16 +28,15 @@ import {
 import { ActionButton } from '../common/ActionButton';
 import { CardTitle, Secondary, Caption } from '../layout/Typography';
 import {
-  CheckCircle as CheckIcon,
   ArrowBack as ArrowBackIcon,
   Shield as ShieldIcon,
   VideoCall as VideoCallIcon,
-  Schedule as PendingIcon,
 } from '@mui/icons-material';
 import { InterviewService } from '../../services/interview.service';
 import { SessionJoinService } from '../../services/sessionJoin.service';
 import { useAuth } from '../../contexts/AuthContext';
 import { useHelper } from '../../hooks/useHelper';
+import { useFocusOnChange } from '../../hooks/useFocusOnChange';
 import {
   openSettingsPane,
   requestHelperPermission,
@@ -51,7 +51,8 @@ import HelperDownloadCard from '../Monitoring/HelperDownloadCard';
 import { useBrowserCamera, useCameraPermission } from '../../hooks/useBrowserCamera';
 import ConsentScreen from '../Consent/ConsentScreen';
 import ConsentOutcome from '../Consent/ConsentOutcome';
-import JoinStepper, { type JoinStep } from '../Consent/JoinStepper';
+import PermissionRow from '../Consent/PermissionRow';
+import JoinStepper, { JOIN_STEPS, type JoinStep } from '../Consent/JoinStepper';
 import { ConsentService, type ConsentText } from '../../services/consent.service';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 
@@ -351,6 +352,56 @@ export default function CandidateJoinPage() {
     await camPermission.request();
   };
 
+  // ── Derived UI state from helper status + local flags ──────────────
+  // A single failed /health or /status poll (e.g. the daemon restarting
+  // after a self-update) nulls helper.status while `installed` stays
+  // sticky. Hold the last known status through that gap so the step
+  // doesn't flip Join → Permissions → Join (moving focus and announcing
+  // each flip). Set-state-during-render keeps it in the same commit.
+  const [lastStatus, setLastStatus] = useState(helper.status);
+  if (helper.status && helper.status !== lastStatus) setLastStatus(helper.status);
+  const permStatus = helper.status ?? (helper.installed ? lastStatus : null);
+  const screenOk = !!permStatus?.screen_recording_ok;
+  const micOk = !!permStatus?.microphone_ok;
+  const keyboardOk = !!permStatus?.keyboard_ok;
+  // Undefined = a Helper without the live camera: nothing to grant, no row.
+  // Windows also needs Chrome's own camera permission for this tab.
+  const cameraKnown = browserCam || permStatus?.camera_ok !== undefined;
+  const cameraOk = permStatus?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
+  // The camera is optional to join: it's used only if the interviewer turns
+  // it on, and Windows permissions are never a gate.
+  const allPermissions = screenOk && micOk && keyboardOk;
+  const monitoringState = !helper.installed
+    ? 'pending'
+    : allPermissions ? 'done' : 'permission-needed';
+
+  // Which of the 4 steps is active. Install + permissions self-complete
+  // from a returning candidate's machine, so re-consent (and repeat
+  // interviews) land straight on the last incomplete step.
+  //
+  // `outdated` re-enters the install step in "update" mode: the daemon
+  // normally self-updates within seconds of waking (then briefly drops
+  // off /health while launchd re-spawns it — installed stays sticky),
+  // so a candidate usually never sees it. It only surfaces when the
+  // silent update failed or the installed build predates the updater.
+  const currentStep: JoinStep =
+    consent !== 'given' ? 'consent'
+    : !helper.installed || helper.outdated ? 'install'
+    : !allPermissions ? 'permissions'
+    : 'join';
+
+  // Move focus to the new step's heading + announce it. Key is undefined
+  // until consent and the first helper check resolve, so the initial
+  // settle never steals focus on page load.
+  const stepsReady = consent !== 'loading' && (consent !== 'given' || !helper.checking);
+  // Declined / withdrawn replace the stepper with an outcome card; key on
+  // the consent state there so Decline, Withdraw and "I changed my mind"
+  // also move focus to the new heading.
+  const declinedOrRevoked = consent === 'declined' || consent === 'revoked';
+  const focusKey = declinedOrRevoked ? consent : currentStep;
+  const headingRef = useFocusOnChange<HTMLHeadingElement>(stepsReady ? focusKey : undefined);
+  const stepIndex = JOIN_STEPS.findIndex((st) => st.key === currentStep);
+
   // ── Render ────────────────────────────────────────────────────────
 
   if (loading) {
@@ -410,38 +461,6 @@ export default function CandidateJoinPage() {
     );
   }
 
-  // ── Derived UI state from helper status + local flags ──────────────
-  const screenOk = !!helper.status?.screen_recording_ok;
-  const micOk = !!helper.status?.microphone_ok;
-  const keyboardOk = !!helper.status?.keyboard_ok;
-  // Undefined = a Helper without the live camera: nothing to grant, no row.
-  // Windows also needs Chrome's own camera permission for this tab.
-  const cameraKnown = browserCam || helper.status?.camera_ok !== undefined;
-  const cameraOk = helper.status?.camera_ok !== false && (!browserCam || camPermission.permission === 'granted');
-  // The camera is optional to join: it's used only if the interviewer turns
-  // it on, and Windows permissions are never a gate.
-  const allPermissions = screenOk && micOk && keyboardOk;
-  const monitoringState = !helper.installed
-    ? 'pending'
-    : allPermissions ? 'done' : 'permission-needed';
-
-  // Which of the 4 steps is active. Install + permissions self-complete
-  // from a returning candidate's machine, so re-consent (and repeat
-  // interviews) land straight on the last incomplete step.
-  //
-  // `outdated` re-enters the install step in "update" mode: the daemon
-  // normally self-updates within seconds of waking (then briefly drops
-  // off /health while launchd re-spawns it — installed stays sticky),
-  // so a candidate usually never sees it. It only surfaces when the
-  // silent update failed or the installed build predates the updater.
-  const currentStep: JoinStep =
-    consent !== 'given' ? 'consent'
-    : !helper.installed || helper.outdated ? 'install'
-    : !allPermissions ? 'permissions'
-    : 'join';
-
-  const declinedOrRevoked = consent === 'declined' || consent === 'revoked';
-
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: '#F9FAFB' }}>
       {/* Header — context bar: back arrow, company logo, interview title. */}
@@ -478,6 +497,7 @@ export default function CandidateJoinPage() {
         <Box sx={{ flex: 1 }}>
           {consent === 'declined' ? (
             <ConsentOutcome
+              headingRef={headingRef}
               title="Monitoring declined"
               message="You've declined monitoring consent. Your interviewer has been notified — this interview can't proceed with integrity monitoring until you agree."
               actionLabel="I changed my mind — review again"
@@ -485,6 +505,7 @@ export default function CandidateJoinPage() {
             />
           ) : (
             <ConsentOutcome
+              headingRef={headingRef}
               title="Monitoring stopped"
               message="You withdrew your consent. Your interviewer has been notified and no further data is being recorded."
               actionLabel="Re-enable monitoring"
@@ -499,6 +520,9 @@ export default function CandidateJoinPage() {
       ) : (
         <>
           <JoinStepper current={currentStep} />
+          <Box role="status" sx={visuallyHidden}>
+            {stepsReady ? `Step ${stepIndex + 1} of ${JOIN_STEPS.length}: ${JOIN_STEPS[stepIndex].label}` : ''}
+          </Box>
 
           {/* Step body — centered card per current step. */}
           <Box sx={{
@@ -507,6 +531,7 @@ export default function CandidateJoinPage() {
           }}>
             {currentStep === 'consent' && consentText && (
               <ConsentScreen
+                headingRef={headingRef}
                 body={consentText.body}
                 version={consentText.version}
                 companyName={interview.company?.name ?? null}
@@ -519,6 +544,7 @@ export default function CandidateJoinPage() {
 
             {currentStep === 'install' && (
               <HelperDownloadCard
+                headingRef={headingRef}
                 checking={helper.checking}
                 onRetry={() => helper.refresh()}
                 mode={helper.installed && helper.outdated ? 'update' : 'install'}
@@ -528,6 +554,7 @@ export default function CandidateJoinPage() {
 
             {currentStep === 'permissions' && (
               <SetupCard
+                headingRef={headingRef}
                 icon={<ShieldIcon sx={{ fontSize: 20 }} />}
                 title="Grant permissions"
                 subtitle="Enable each permission for Trueyy Helper, then this page updates automatically."
@@ -558,6 +585,7 @@ export default function CandidateJoinPage() {
 
             {currentStep === 'join' && (
               <SetupCard
+                headingRef={headingRef}
                 icon={<VideoCallIcon sx={{ fontSize: 20 }} />}
                 title={meetingOpened ? 'You’re all set' : 'Join your meeting'}
                 subtitle={meetingOpened
@@ -612,7 +640,8 @@ export default function CandidateJoinPage() {
 
 /** A plain white setup card (permissions / join) matching ConsentScreen's
  *  visual weight so the stepped flow feels consistent. */
-function SetupCard({ icon, title, subtitle, children }: {
+function SetupCard({ icon, title, subtitle, children, headingRef }: {
+  headingRef?: React.Ref<HTMLHeadingElement>;
   icon: React.ReactNode; title: string; subtitle: string; children: React.ReactNode;
 }) {
   return (
@@ -628,7 +657,7 @@ function SetupCard({ icon, title, subtitle, children }: {
       }}>
         {icon}
       </Box>
-      <CardTitle component="h2" sx={{ m: 0, mb: 0.5, fontWeight: 700 }}>{title}</CardTitle>
+      <CardTitle component="h2" ref={headingRef} tabIndex={-1} sx={{ m: 0, mb: 0.5, fontWeight: 700 }}>{title}</CardTitle>
       <Secondary sx={{ color: TOKENS.textSecondary, mb: 2.5 }}>{subtitle}</Secondary>
       {children}
     </Box>
@@ -638,51 +667,11 @@ function SetupCard({ icon, title, subtitle, children }: {
 // ── Small helper components ─────────────────────────────────────────
 
 function Status({ busy, ok, err, text }: { busy?: boolean; ok?: boolean; err?: boolean; text: string }) {
-  const color = ok ? TOKENS.success : err ? TOKENS.error : TOKENS.textSecondary;
+  const color = ok ? TOKENS.successText : err ? TOKENS.errorText : TOKENS.textSecondary;
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
       {busy && <CircularProgress size={12} sx={{ color: BRAND }} />}
       <Secondary sx={{ color }}>{text}</Secondary>
-    </Box>
-  );
-}
-
-
-function PermissionRow({ title, desc, done, onEnable }: {
-  title: string; desc: string; done: boolean; onEnable: () => void;
-}) {
-  return (
-    <Box sx={{
-      display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 1, mt: 0.75,
-      borderRadius: '8px',
-      bgcolor: done ? 'rgba(76, 217, 100, 0.06)' : '#FAFAFA',
-      border: `1px solid ${done ? 'rgba(76, 217, 100, 0.3)' : LIGHT_BORDER}`,
-    }}>
-      <Box sx={{
-        width: 22, height: 22, borderRadius: '50%',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        bgcolor: done ? BRAND : '#E5E7EB', color: done ? '#fff' : '#6B7280',
-        fontSize: '0.7rem', fontWeight: 700, flexShrink: 0,
-      }}>
-        {/* Was a literal '⏳' emoji which renders inconsistently across
-            platforms (Apple/Win/Linux glyphs differ) and has no
-            accessible name. PendingIcon (Schedule outline) is part of
-            MUI's icon set so it inherits the same look as CheckIcon. */}
-        {done ? <CheckIcon sx={{ fontSize: 14 }} /> : <PendingIcon sx={{ fontSize: 14 }} />}
-      </Box>
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Secondary sx={{ fontWeight: 600, color: done ? '#065F46' : TOKENS.textPrimary }}>
-          {title}
-        </Secondary>
-        <Caption sx={{ display: 'block', color: TOKENS.textSecondary }}>
-          {done ? 'Granted to Trueyy Helper' : desc}
-        </Caption>
-      </Box>
-      {!done && (
-        <ActionButton onClick={onEnable} sx={{ px: 1.25, py: 0.25, fontSize: '0.688rem', flexShrink: 0 }}>
-          Enable
-        </ActionButton>
-      )}
     </Box>
   );
 }

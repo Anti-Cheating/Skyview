@@ -16,6 +16,7 @@ import { forwardRef } from 'react';
 import { Button, CircularProgress } from '@mui/material';
 import type { ButtonProps } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
+import { TOKENS } from '../../theme';
 import { PRIMARY_BUTTON_SX, SECONDARY_BUTTON_SX } from './formTokens';
 
 export type ActionButtonVariant = 'primary' | 'secondary';
@@ -54,7 +55,7 @@ export const ActionButton = forwardRef<HTMLButtonElement, ActionButtonProps>(
             <CircularProgress
               size={16}
               thickness={5}
-              sx={{ color: variant === 'primary' ? '#FFFFFF' : 'inherit' }}
+              sx={{ color: variant === 'primary' ? TOKENS.onBrand : 'inherit' }}
             />
           ) : (
             startIcon

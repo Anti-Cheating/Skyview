@@ -1,6 +1,9 @@
 import '@testing-library/jest-dom/vitest';
-import { afterEach, vi } from 'vitest';
+import { afterEach, expect, vi } from 'vitest';
+import * as axeMatchers from 'vitest-axe/matchers';
 import { cleanup } from '@testing-library/react';
+
+expect.extend(axeMatchers);
 
 // Unmount React trees + reset mocks between tests.
 afterEach(() => {
@@ -33,3 +36,8 @@ Object.defineProperty(window, 'matchMedia', {
     addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   }),
 });
+
+declare module 'vitest' {
+  interface Assertion<T = unknown> { toHaveNoViolations(): T }
+  interface AsymmetricMatchersContaining { toHaveNoViolations(): unknown }
+}

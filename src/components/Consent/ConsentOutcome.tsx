@@ -10,8 +10,10 @@ const LIGHT_BORDER = TOKENS.border;
 /** Declined / withdrawn dead-end card with a single recovery action.
  *  Shares the ConsentScreen visual language. */
 export default function ConsentOutcome({
-  title, message, actionLabel, onAction,
+  title, message, actionLabel, onAction, headingRef,
 }: {
+  /** Receives focus when the page moves to this outcome. */
+  headingRef?: React.Ref<HTMLHeadingElement>;
   title: string;
   message: string;
   actionLabel: string;
@@ -33,7 +35,7 @@ export default function ConsentOutcome({
         }}>
           <InfoIcon sx={{ color: '#D97706', fontSize: 26 }} />
         </Box>
-        <CardTitle sx={{ fontWeight: 700, color: TOKENS.textPrimary, mb: 1 }}>{title}</CardTitle>
+        <CardTitle component="h2" ref={headingRef} tabIndex={-1} sx={{ fontWeight: 700, color: TOKENS.textPrimary, mb: 1 }}>{title}</CardTitle>
         <Secondary sx={{ color: TOKENS.textSecondary, mb: 3, lineHeight: 1.6 }}>{message}</Secondary>
         <ActionButton onClick={onAction} sx={{ width: '100%' }}>{actionLabel}</ActionButton>
       </Box>

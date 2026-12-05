@@ -1,6 +1,7 @@
 import { describe, test, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { expectNoAxeViolations } from '../../a11y';
 import ConsentScreen from '../../../src/components/Consent/ConsentScreen';
 
 const baseProps = {
@@ -48,5 +49,27 @@ describe('ConsentScreen', () => {
   test('buttons are disabled while busy', () => {
     render(<ConsentScreen {...baseProps} busy />);
     expect(screen.getByRole('button', { name: /decline/i })).toBeDisabled();
+  });
+
+  test('shows the full stored consent text in a keyboard-scrollable region', () => {
+    render(<ConsentScreen {...baseProps} body={'Line A\n\nLine B'} version="1.1" />);
+    const region = screen.getByRole('region', { name: /full consent text/i });
+    expect(region).toHaveAttribute('tabindex', '0');
+    // Named by its visible h3, not a duplicate aria-label.
+    const heading = screen.getByRole('heading', { level: 3, name: 'Full consent text' });
+    expect(region).not.toHaveAttribute('aria-label');
+    expect(region).toHaveAttribute('aria-labelledby', heading.id);
+    expect(within(region).getByText(/Line A/)).toBeInTheDocument();
+    expect(screen.getByText('Webcam')).toBeInTheDocument();
+  });
+
+  test('v1.0 has no webcam item', () => {
+    render(<ConsentScreen {...baseProps} version="1.0" />);
+    expect(screen.queryByText('Webcam')).not.toBeInTheDocument();
+  });
+
+  test('has no axe violations', async () => {
+    const { container } = render(<ConsentScreen {...baseProps} version="1.1" />);
+    await expectNoAxeViolations(container);
   });
 });

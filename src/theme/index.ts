@@ -23,12 +23,18 @@ export const TOKENS = {
   brandHover: '#3CB853',
   brandLight: '#6DE884',
   brandBg: 'rgba(76, 217, 100, 0.12)',
-  // brandText: legacy alias retained so existing imports don't break.
-  // Per design direction, inline links should match the button green
-  // (#4CD964) rather than a darkened variant — keep the alias mapped to
-  // TOKENS.brand and rely on `text-decoration: underline` for the
-  // accessibility hook on links.
-  brandText: '#4CD964',
+  // Subtle brand tint + border for "done" rows (decorative, not text).
+  brandBgSubtle: 'rgba(76, 217, 100, 0.06)',
+  brandBorderSubtle: 'rgba(76, 217, 100, 0.3)',
+  // brandText: link/text colour on light surfaces. The brand fill (#4CD964)
+  // is only 1.84:1 on white, which fails WCAG 1.4.3; this darker green passes
+  // 4.5:1. Underlines still mark links.
+  brandText: '#15803D',
+  brandTextAA: '#15803D',
+  // Text/icons placed on the brand fill (>= 4.5:1 on brand and brandHover).
+  onBrand: '#0B1A10',
+  // Keyboard focus indicator (>= 3:1 on light surfaces).
+  focusRing: '#15803D',
 
   // Sidebar / dark chrome
   sidebar: '#0B1A10',
@@ -48,11 +54,16 @@ export const TOKENS = {
 
   // Status
   success: '#059669',
+  // Success-coloured text on light surfaces (7.68:1 on white).
+  successText: '#065F46',
   // Softer red than red-600 (#DC2626) — reads clearly as "error" without
   // feeling like a critical alarm. Used by the snackbar, filled Alerts,
   // error buttons, and any TOKENS.error consumer.
   error: '#EF4444',
   errorLight: '#F87171',
+  // Error-coloured text on light surfaces (6.47:1 on white); TOKENS.error
+  // is only 3.76:1 there, so keep it for fills/icons.
+  errorText: '#B91C1C',
   warning: '#FACC15',
 } as const;
 
