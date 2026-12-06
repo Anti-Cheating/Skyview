@@ -34,7 +34,7 @@ import type { MfaChallenge } from '../../types/mfa.types';
 import { TOKENS } from '../../theme';
 
 export default function Login() {
-  const { login, completeMfa, completeMfaEnrolment } = useAuth();
+  const { login, completeMfa, completeMfaEnrolment, finishMfaEnrolment } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -127,8 +127,13 @@ export default function Login() {
             onConfirm={(code) =>
               completeMfaEnrolment(challenge.challengeToken, code)
             }
-            // AuthRoute redirects once the user lands on context.
-            onDone={() => setChallenge(null)}
+            // Only now is the user put on context, which is what lets
+            // AuthRoute redirect. Doing it any earlier unmounts the
+            // recovery-code screen before it is read.
+            onDone={async () => {
+              await finishMfaEnrolment();
+              setChallenge(null);
+            }}
             onStartOver={restart}
           />
         ) : (

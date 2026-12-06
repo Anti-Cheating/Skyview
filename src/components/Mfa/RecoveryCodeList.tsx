@@ -53,8 +53,12 @@ export function RecoveryCodeList({
     const a = document.createElement('a');
     a.href = url;
     a.download = `${accountLabel}-recovery-codes.txt`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    // Revoking on the same tick aborts the download in Firefox and Safari;
+    // the fetch for the blob has not necessarily started yet.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   return (

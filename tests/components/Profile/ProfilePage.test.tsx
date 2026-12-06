@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 
 let authUser: any = null;
 vi.mock('../../../src/contexts/AuthContext', () => ({
@@ -21,13 +22,23 @@ vi.mock('../../../src/components/Profile/TwoFactorPolicyCard', () => ({ default:
 
 import ProfilePage from '../../../src/components/Profile/ProfilePage';
 
+// ProfilePage keeps the open tab in the query string via useTabParam, so it
+// needs a real router. A MemoryRouter is less brittle than stubbing
+// useSearchParams, and it exercises the hook rather than replacing it.
+const renderPage = () =>
+  render(
+    <MemoryRouter>
+      <ProfilePage />
+    </MemoryRouter>,
+  );
+
 beforeEach(() => {
   authUser = null;
 });
 
 describe('ProfilePage', () => {
   test('prompts to sign in when there is no user', () => {
-    render(<ProfilePage />);
+    renderPage();
     expect(screen.getByText('Please sign in.')).toBeInTheDocument();
   });
 
@@ -35,7 +46,7 @@ describe('ProfilePage', () => {
     // Tabs render lazily on purpose: Security fetches two endpoints, and
     // opening Profile to change your name should not pay for that.
     authUser = { role: 'Owner', company_id: 'co-1' };
-    render(<ProfilePage />);
+    renderPage();
     expect(screen.getByTestId('personal-tab')).toBeInTheDocument();
     expect(screen.queryByTestId('company-tab')).not.toBeInTheDocument();
     expect(screen.queryByTestId('two-factor')).not.toBeInTheDocument();
@@ -43,7 +54,7 @@ describe('ProfilePage', () => {
 
   test('an Owner gets Company, which carries the company id and branding', async () => {
     authUser = { role: 'Owner', company_id: 'co-1' };
-    render(<ProfilePage />);
+    renderPage();
     await userEvent.click(screen.getByRole('tab', { name: /company/i }));
     expect(screen.getByTestId('company-tab')).toHaveTextContent('co-1');
     expect(screen.getByTestId('branding')).toBeInTheDocument();
@@ -51,7 +62,7 @@ describe('ProfilePage', () => {
 
   test('a Member has no Company tab at all', () => {
     authUser = { role: 'Member', company_id: 'co-1' };
-    render(<ProfilePage />);
+    renderPage();
     expect(screen.getByRole('tab', { name: /personal/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /security/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /company/i })).not.toBeInTheDocument();
@@ -59,7 +70,7 @@ describe('ProfilePage', () => {
 
   test('an Owner sees both their own factor and the team policy', async () => {
     authUser = { role: 'Owner', company_id: 'co-1' };
-    render(<ProfilePage />);
+    renderPage();
     await userEvent.click(screen.getByRole('tab', { name: /security/i }));
     expect(screen.getByTestId('two-factor')).toBeInTheDocument();
     expect(screen.getByTestId('team-security')).toBeInTheDocument();
@@ -67,14 +78,14 @@ describe('ProfilePage', () => {
 
   test('an Admin also manages the team policy', async () => {
     authUser = { role: 'Admin', company_id: 'co-1' };
-    render(<ProfilePage />);
+    renderPage();
     await userEvent.click(screen.getByRole('tab', { name: /security/i }));
     expect(screen.getByTestId('team-security')).toBeInTheDocument();
   });
 
   test('a Member sees their own factor but not the team policy', async () => {
     authUser = { role: 'Member', company_id: 'co-1' };
-    render(<ProfilePage />);
+    renderPage();
     await userEvent.click(screen.getByRole('tab', { name: /security/i }));
     expect(screen.getByTestId('two-factor')).toBeInTheDocument();
     expect(screen.queryByTestId('team-security')).not.toBeInTheDocument();
@@ -82,7 +93,7 @@ describe('ProfilePage', () => {
 
   test('a candidate with no company gets no team policy', async () => {
     authUser = { role: 'Owner', company_id: null };
-    render(<ProfilePage />);
+    renderPage();
     await userEvent.click(screen.getByRole('tab', { name: /security/i }));
     expect(screen.getByTestId('two-factor')).toBeInTheDocument();
     expect(screen.queryByTestId('team-security')).not.toBeInTheDocument();

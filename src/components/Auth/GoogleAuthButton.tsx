@@ -91,8 +91,17 @@ export function GoogleAuthButton({ mode, onError, onMfaChallenge }: GoogleAuthBu
         const { requiresOnboarding, mfa } = await googleLogin(accessToken);
         if (mfa) {
           // This user enrolled their own TOTP, so Google is not enough.
-          // Hand the challenge up to the sign-in screen.
-          onMfaChallenge?.(mfa);
+          if (onMfaChallenge) {
+            onMfaChallenge(mfa);
+            return;
+          }
+          // No handler: this is the signup page, where an existing account
+          // with two-factor has nowhere to enter a code. Silently doing
+          // nothing left the button looking broken, so send them to sign in.
+          reportError(
+            'This account uses two-factor authentication. Please sign in instead.',
+          );
+          navigate('/login', { replace: true });
           return;
         }
         if (requiresOnboarding) {

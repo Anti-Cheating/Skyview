@@ -74,10 +74,18 @@ export default function TwoFactorPolicyCard({ onPolicyChange }: TwoFactorPolicyC
     p: { xs: 2, md: 3 },
   } as const;
 
+  // Error beats loading: a rejected /mfa/company-status (the 400 NO_COMPANY
+  // case, say) otherwise spins forever with the message nowhere on screen.
   if (!data) {
     return (
-      <Box sx={{ ...card, display: 'grid', placeItems: 'center', minHeight: 140 }}>
-        <CircularProgress size={22} thickness={5} sx={{ color: TOKENS.brand }} />
+      <Box sx={{ ...card, minHeight: 140, display: 'grid', placeItems: 'center' }}>
+        {error ? (
+          <Alert severity="error" sx={{ borderRadius: '10px', width: '100%' }}>
+            {error}
+          </Alert>
+        ) : (
+          <CircularProgress size={22} thickness={5} sx={{ color: TOKENS.brand }} />
+        )}
       </Box>
     );
   }

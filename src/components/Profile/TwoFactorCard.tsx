@@ -180,6 +180,22 @@ export default function TwoFactorCard({ refreshKey = 0 }: TwoFactorCardProps) {
     setPassword('');
     setCode('');
     setShowKey(false);
+    setError('');
+    setCodes(null);
+  };
+
+  /**
+   * Closing the dialog at the recovery-codes step still has to sign out:
+   * confirm() already revoked every session server-side, so leaving the
+   * client believing it is signed in means the next request 401s out of
+   * nowhere. Reopening would also have shown the stale codes.
+   */
+  const closeSetup = () => {
+    if (codes) {
+      void finish();
+      return;
+    }
+    reset();
   };
 
   const card = {
@@ -189,10 +205,19 @@ export default function TwoFactorCard({ refreshKey = 0 }: TwoFactorCardProps) {
     p: { xs: 2, md: 3 },
   } as const;
 
+  // Failure has to beat the loading state here. With the spinner first, a
+  // rejected /mfa/status left the card spinning forever and the error we
+  // carefully caught was never rendered anywhere.
   if (!status) {
     return (
-      <Box sx={{ ...card, display: 'grid', placeItems: 'center', minHeight: 140 }}>
-        <CircularProgress size={22} thickness={5} sx={{ color: TOKENS.brand }} />
+      <Box sx={{ ...card, minHeight: 140, display: 'grid', placeItems: 'center' }}>
+        {error ? (
+          <Alert severity="error" sx={{ borderRadius: '10px', width: '100%' }}>
+            {error}
+          </Alert>
+        ) : (
+          <CircularProgress size={22} thickness={5} sx={{ color: TOKENS.brand }} />
+        )}
       </Box>
     );
   }
@@ -288,12 +313,20 @@ export default function TwoFactorCard({ refreshKey = 0 }: TwoFactorCardProps) {
       )}
 
       {/* ── Setup: three steps ── */}
-      <Dialog open={open} onClose={busy ? undefined : reset} maxWidth="xs" fullWidth>
+      <Dialog open={open} onClose={busy ? undefined : closeSetup} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontSize: '1rem', fontWeight: 600 }}>
           Set up two-factor
         </DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 0.5 }}>
+            {/* Inside the dialog, not the card: the card sits under the
+                modal backdrop, so an error there is invisible exactly when
+                the user needs it. */}
+            {error && (
+              <Alert severity="error" sx={{ borderRadius: '10px' }} onClose={() => setError('')}>
+                {error}
+              </Alert>
+            )}
             <Step n={1} title="Confirm your password" active={!offer && !codes} done={!!offer || !!codes}>
               <FormField
                 label=""
@@ -366,7 +399,7 @@ export default function TwoFactorCard({ refreshKey = 0 }: TwoFactorCardProps) {
             <ActionButton onClick={() => void finish()}>Done, sign me in again</ActionButton>
           ) : (
             <>
-              <Button onClick={reset} disabled={busy} sx={{ textTransform: 'none' }}>
+              <Button onClick={closeSetup} disabled={busy} sx={{ textTransform: 'none' }}>
                 Cancel
               </Button>
               {!offer ? (
@@ -392,6 +425,11 @@ export default function TwoFactorCard({ refreshKey = 0 }: TwoFactorCardProps) {
         <DialogTitle sx={{ fontSize: '1rem', fontWeight: 600 }}>Turn off two-factor</DialogTitle>
         <DialogContent>
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 0.5 }}>
+            {error && (
+              <Alert severity="error" sx={{ borderRadius: '10px' }} onClose={() => setError('')}>
+                {error}
+              </Alert>
+            )}
             <Alert severity="warning" sx={{ borderRadius: '10px' }}>
               Your password alone will protect this account.
             </Alert>

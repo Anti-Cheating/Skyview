@@ -11,6 +11,7 @@
  */
 
 import { useState } from 'react';
+import { useTabParam } from '../../hooks/useTabParam';
 import { Box, Alert, Tabs, Tab } from '@mui/material';
 import {
   PersonOutline as PersonIcon,
@@ -30,7 +31,8 @@ type TabValue = 'personal' | 'company' | 'security';
 
 export default function ProfilePage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<TabValue>('personal');
+  // Same hook the rest of the app uses, so a refresh keeps the open tab.
+  const [tab, setTab] = useTabParam<TabValue>('tab', 'personal');
   // Bumped when the company policy changes, so the personal card re-reads
   // whether it is still allowed to be turned off.
   const [policyVersion, setPolicyVersion] = useState(0);

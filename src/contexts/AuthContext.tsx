@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode , useRef} from 'react';
 import { AuthService } from '../services/auth.service';
 import { startTokenAutoRefresh, stopTokenAutoRefresh } from '../services/api.service';
 import type { User, LoginCredentials, SignupCredentials } from '../types/auth.types';
@@ -17,11 +17,21 @@ interface AuthContextType {
   login: (credentials: LoginCredentials) => Promise<MfaChallenge | null>;
   /** Finish a challenge with a TOTP value or a recovery code. */
   completeMfa: (challengeToken: string, code: string) => Promise<void>;
-  /** Finish a mandated enrolment started at sign-in. */
+  /**
+   * Finish a mandated enrolment started at sign-in.
+   *
+   * Deliberately does NOT sign the user in. Setting the user here flips
+   * isAuthenticated, AuthRoute redirects off /login, and the recovery-code
+   * screen unmounts before it has rendered — the codes are bcrypt-hashed
+   * server-side, so they would be gone for good. Call finishMfaEnrolment
+   * once the user has acknowledged them.
+   */
   completeMfaEnrolment: (
     challengeToken: string,
     code: string,
   ) => Promise<{ recoveryCodes: string[] }>;
+  /** Adopt the session held back by completeMfaEnrolment. */
+  finishMfaEnrolment: () => Promise<void>;
   // Signup now returns the verification-pending shape so the caller
   // (Signup page) can route to /check-inbox. No user is set on the
   // context — they're not logged in until they verify.
@@ -160,13 +170,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await adoptSession(await MfaService.verifyLogin(challengeToken, code));
   };
 
+  // Held between confirming enrolment and the user acknowledging their
+  // recovery codes. A ref, not state: adopting it must not depend on a
+  // re-render having happened.
+  const pendingSession = useRef<Session | null>(null);
+
   const completeMfaEnrolment = async (
     challengeToken: string,
     code: string,
   ): Promise<{ recoveryCodes: string[] }> => {
     const session = await MfaService.confirmLoginEnrolment(challengeToken, code);
-    await adoptSession(session);
+    // Tokens are stored so the session survives, but the user is NOT set yet
+    // — see the interface comment. Setting it here unmounts the codes screen.
+    AuthService.storeSession(session);
+    pendingSession.current = session;
     return { recoveryCodes: session.recoveryCodes ?? [] };
+  };
+
+  const finishMfaEnrolment = async () => {
+    const session = pendingSession.current;
+    if (!session) return;
+    pendingSession.current = null;
+    try {
+      setUser(await AuthService.getCurrentUserDetails());
+    } catch {
+      setUser(session.user);
+    }
   };
 
   const signup = async (credentials: SignupCredentials) => {
@@ -210,6 +239,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       completeMfa,
       completeMfaEnrolment,
+      finishMfaEnrolment,
       signup,
       googleLogin,
       completeOnboarding,
