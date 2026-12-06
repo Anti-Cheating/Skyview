@@ -28,10 +28,13 @@ import { AuthCard } from '../common/AuthCard';
 import { FormField } from '../common/FormField';
 import { ActionButton } from '../common/ActionButton';
 import { GoogleAuthButton } from '../Auth/GoogleAuthButton';
+import { MfaChallengeStep } from '../Mfa/MfaChallengeStep';
+import { MfaEnrolStep } from '../Mfa/MfaEnrolStep';
+import type { MfaChallenge } from '../../types/mfa.types';
 import { TOKENS } from '../../theme';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, completeMfa, completeMfaEnrolment, finishMfaEnrolment } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,6 +42,9 @@ export default function Login() {
   const [error, setError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Set when the password was right but a second factor is outstanding. Held
+  // in memory only — it is a handle to a half-finished sign-in, not a session.
+  const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
 
   // Note: post-login redirect (including ?returnTo=) is handled by AuthRoute
   // in App.tsx — once `login()` flips isAuthenticated to true, AuthRoute
@@ -73,7 +79,13 @@ export default function Login() {
     }
 
     try {
-      await login({ email, password });
+      const pending = await login({ email, password });
+      if (pending) {
+        // Password accepted, second factor still needed. Nothing is stored
+        // and no user is set on context until the code is verified.
+        setChallenge(pending);
+        return;
+      }
       // AuthRoute (App.tsx) handles the post-login redirect, including
       // ?returnTo= (which is how the /authorize-extension flow comes back
       // here after login).
@@ -97,6 +109,43 @@ export default function Login() {
   };
 
   const disableSubmit = loading || !email.trim() || !password.trim() || !!emailError;
+
+  const restart = () => {
+    setChallenge(null);
+    setPassword('');
+    setError('');
+  };
+
+  // Second factor outstanding: the password form is replaced entirely, so
+  // there is no way to resubmit credentials from this state.
+  if (challenge) {
+    return (
+      <AuthCard maxWidth={420}>
+        {challenge.enrolmentRequired ? (
+          <MfaEnrolStep
+            challengeToken={challenge.challengeToken}
+            onConfirm={(code) =>
+              completeMfaEnrolment(challenge.challengeToken, code)
+            }
+            // Only now is the user put on context, which is what lets
+            // AuthRoute redirect. Doing it any earlier unmounts the
+            // recovery-code screen before it is read.
+            onDone={async () => {
+              await finishMfaEnrolment();
+              setChallenge(null);
+            }}
+            onStartOver={restart}
+          />
+        ) : (
+          <MfaChallengeStep
+            expiresIn={challenge.expiresIn}
+            onSubmit={(code) => completeMfa(challenge.challengeToken, code)}
+            onStartOver={restart}
+          />
+        )}
+      </AuthCard>
+    );
+  }
 
   return (
     <AuthCard maxWidth={420}>
@@ -230,7 +279,7 @@ export default function Login() {
 
       {/* Google sign-in — same endpoint handles both signin and signup
           server-side. Auto-hides if VITE_GOOGLE_CLIENT_ID isn't set. */}
-      <GoogleAuthButton mode="signin" onError={(msg) => setError(msg)} />
+      <GoogleAuthButton mode="signin" onError={(msg) => setError(msg)} onMfaChallenge={setChallenge} />
 
       <Box sx={{ textAlign: 'center', mt: 2, fontSize: '0.813rem', color: TOKENS.textSecondary }}>
         Don&apos;t have an account?{' '}

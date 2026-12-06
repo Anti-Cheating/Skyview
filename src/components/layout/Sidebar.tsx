@@ -69,7 +69,11 @@ const iconMap: Record<string, React.ComponentType<any>> = {
   Mail: MdMail,                 // Admin · Contact
 };
 
-const getInitials = (label: string): string => {
+const getInitials = (label: string | undefined | null): string => {
+  // Defensive: callers have passed undefined here (a company whose name has
+  // not resolved yet), and an exception in this helper takes the whole
+  // sidebar down behind the error boundary.
+  if (!label) return 'U';
   const parts = label.trim().split(/\s+/);
   if (parts.length >= 2 && parts[0] && parts[1]) {
     return (parts[0][0]! + parts[1][0]!).toUpperCase();
@@ -384,7 +388,7 @@ export function Sidebar({
                     letterSpacing: '-0.02em',
                   }}
                 >
-                  {getInitials(company.name)}
+                  {getInitials(company.name || 'Company')}
                 </Box>
               )}
             </Box>

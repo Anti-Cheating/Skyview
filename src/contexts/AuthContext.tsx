@@ -1,14 +1,37 @@
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode , useRef} from 'react';
 import { AuthService } from '../services/auth.service';
 import { startTokenAutoRefresh, stopTokenAutoRefresh } from '../services/api.service';
 import type { User, LoginCredentials, SignupCredentials } from '../types/auth.types';
 import { trackEvent } from '../lib/analytics';
+import { MfaService } from '../services/mfa.service';
+import { isMfaChallenge, type MfaChallenge, type Session } from '../types/mfa.types';
 
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (credentials: LoginCredentials) => Promise<void>;
+  /**
+   * Returns an MfaChallenge when a second factor is still needed, or null
+   * once the user is signed in. The caller must handle both.
+   */
+  login: (credentials: LoginCredentials) => Promise<MfaChallenge | null>;
+  /** Finish a challenge with a TOTP value or a recovery code. */
+  completeMfa: (challengeToken: string, code: string) => Promise<void>;
+  /**
+   * Finish a mandated enrolment started at sign-in.
+   *
+   * Deliberately does NOT sign the user in. Setting the user here flips
+   * isAuthenticated, AuthRoute redirects off /login, and the recovery-code
+   * screen unmounts before it has rendered — the codes are bcrypt-hashed
+   * server-side, so they would be gone for good. Call finishMfaEnrolment
+   * once the user has acknowledged them.
+   */
+  completeMfaEnrolment: (
+    challengeToken: string,
+    code: string,
+  ) => Promise<{ recoveryCodes: string[] }>;
+  /** Adopt the session held back by completeMfaEnrolment. */
+  finishMfaEnrolment: () => Promise<void>;
   // Signup now returns the verification-pending shape so the caller
   // (Signup page) can route to /check-inbox. No user is set on the
   // context — they're not logged in until they verify.
@@ -20,7 +43,13 @@ interface AuthContextType {
    * for brand-new users so the caller can route them to
    * /onboarding/workspace; otherwise behaves like login.
    */
-  googleLogin: (idToken: string) => Promise<{ requiresOnboarding: boolean }>;
+  /**
+   * Returns `mfa` when the Google user has their own TOTP enrolled and must
+   * still produce a code; otherwise the onboarding flag.
+   */
+  googleLogin: (
+    idToken: string,
+  ) => Promise<{ requiresOnboarding: boolean; mfa?: MfaChallenge }>;
   /**
    * Finishes Google sign-up by creating the workspace. Sets the
    * user's company_id on success so PrivateRoute releases the
@@ -111,13 +140,61 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => stopTokenAutoRefresh();
   }, [user]);
 
-  const login = async (credentials: LoginCredentials) => {
-    const authData = await AuthService.login(credentials);
+  /** Shared tail: persist a session and populate the user on context. */
+  const adoptSession = async (session: Session) => {
+    AuthService.storeSession(session);
     try {
-      const userDetails = await AuthService.getCurrentUserDetails();
-      setUser(userDetails);
+      setUser(await AuthService.getCurrentUserDetails());
     } catch {
-      setUser(authData.user);
+      setUser(session.user);
+    }
+  };
+
+  const login = async (
+    credentials: LoginCredentials,
+  ): Promise<MfaChallenge | null> => {
+    const outcome = await AuthService.login(credentials);
+    // A challenge is not a session. Hand it back untouched so the sign-in
+    // screen can ask for the code; nothing is stored and no user is set.
+    if (isMfaChallenge(outcome)) return outcome;
+
+    try {
+      setUser(await AuthService.getCurrentUserDetails());
+    } catch {
+      setUser(outcome.user);
+    }
+    return null;
+  };
+
+  const completeMfa = async (challengeToken: string, code: string) => {
+    await adoptSession(await MfaService.verifyLogin(challengeToken, code));
+  };
+
+  // Held between confirming enrolment and the user acknowledging their
+  // recovery codes. A ref, not state: adopting it must not depend on a
+  // re-render having happened.
+  const pendingSession = useRef<Session | null>(null);
+
+  const completeMfaEnrolment = async (
+    challengeToken: string,
+    code: string,
+  ): Promise<{ recoveryCodes: string[] }> => {
+    const session = await MfaService.confirmLoginEnrolment(challengeToken, code);
+    // Tokens are stored so the session survives, but the user is NOT set yet
+    // — see the interface comment. Setting it here unmounts the codes screen.
+    AuthService.storeSession(session);
+    pendingSession.current = session;
+    return { recoveryCodes: session.recoveryCodes ?? [] };
+  };
+
+  const finishMfaEnrolment = async () => {
+    const session = pendingSession.current;
+    if (!session) return;
+    pendingSession.current = null;
+    try {
+      setUser(await AuthService.getCurrentUserDetails());
+    } catch {
+      setUser(session.user);
     }
   };
 
@@ -134,6 +211,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const googleLogin = async (idToken: string) => {
     const data = await AuthService.googleLogin(idToken);
+
+    // A Google user who enrolled TOTP still owes us a code. Nothing is
+    // stored and no user is set until they provide it.
+    if (isMfaChallenge(data)) return { requiresOnboarding: false, mfa: data };
+
     // Conversion: a brand-new Google user counts as a `sign_up`.
     if (data.requiresOnboarding) trackEvent('sign_up', { method: 'google' });
     // Set the user immediately — they're authenticated regardless of
@@ -155,6 +237,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!user && AuthService.isAuthenticated(),
       isLoading,
       login,
+      completeMfa,
+      completeMfaEnrolment,
+      finishMfaEnrolment,
       signup,
       googleLogin,
       completeOnboarding,
