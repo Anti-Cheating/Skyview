@@ -35,6 +35,7 @@ export function isMfaChallenge(outcome: LoginOutcome): outcome is MfaChallenge {
 
 export interface MfaStatus {
   enrolled: boolean;
+  passkeyCount: number;
   companyRequires: boolean;
   recoveryCodesRemaining: number;
   recoveryCodesLow: boolean;

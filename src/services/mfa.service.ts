@@ -93,13 +93,18 @@ export class MfaService {
     if (!res.success) throw new Error(res.message || 'Could not turn off two-factor');
   }
 
+  /**
+   * With the authenticator app, the password and a code are required. Users
+   * who only have passkeys call it with no arguments: the server then asks
+   * for a recent sign-in instead (403 REAUTH_REQUIRED).
+   */
   static async regenerateRecoveryCodes(
-    password: string,
-    code: string,
+    password?: string,
+    code?: string,
   ): Promise<string[]> {
     const res = await ApiService.post<{ recoveryCodes: string[] }>(
       '/mfa/recovery-codes',
-      { password, code },
+      password !== undefined && code !== undefined ? { password, code } : undefined,
     );
     if (res.success && res.data) return res.data.recoveryCodes;
     throw new Error(res.message || 'Could not create new recovery codes');
