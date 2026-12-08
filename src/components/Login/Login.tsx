@@ -225,13 +225,15 @@ export default function Login() {
     setError('');
   };
 
-  // A 401 from the second-step passkey routes means the challenge is gone
-  // (expired, spent, or out of attempts): back to the password step.
+  // Only the challenge-invalid 401 (expired, spent, or out of attempts) goes
+  // back to the password step. A failed passkey on a live challenge (400
+  // PASSKEY_FAILED) is rethrown, so the step stays and shows the failure.
   const secondStepPasskey = async (challengeToken: string) => {
     try {
       await completeMfaWithPasskey(challengeToken);
     } catch (err) {
-      if ((err as ApiError)?.status === 401) {
+      const apiError = err as ApiError & { data?: { code?: string } };
+      if (apiError?.status === 401 && apiError.data?.code === 'MFA_CHALLENGE_INVALID') {
         restart();
         setError(PASSKEY_SIGNIN_FAILED);
         return;

@@ -247,7 +247,49 @@ describe('Login', () => {
       expect(await screen.findByText(FAILED)).toBeInTheDocument();
     });
 
-    test('a 401 from the second-step passkey sends the user back to the password step', async () => {
+    test('a challenge-invalid 401 from the second-step passkey sends the user back to the password step', async () => {
+      login.mockResolvedValue({
+        mfaRequired: true, enrolmentRequired: false, challengeToken: 't'.repeat(64),
+        expiresIn: 300, passkeyAvailable: true, totpAvailable: true,
+      });
+      completeMfaWithPasskey.mockRejectedValue({
+        status: 401,
+        data: { success: false, error: 'Your sign-in session expired. Please sign in again.', code: 'MFA_CHALLENGE_INVALID' },
+      });
+      render(<Login />);
+
+      await userEvent.type(screen.getByLabelText(/email/i), 'jane@acme.com');
+      await userEvent.type(screen.getByLabelText(/^password/i), 'secret123');
+      await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Use your passkey instead' }));
+
+      await waitFor(() => expect(completeMfaWithPasskey).toHaveBeenCalledWith('t'.repeat(64)));
+      expect(await screen.findByText(FAILED)).toBeInTheDocument();
+      expect(screen.getByText('Welcome back.')).toBeInTheDocument();
+    });
+
+    test('a failed second-step passkey (400 PASSKEY_FAILED) stays on the step and shows the failure', async () => {
+      login.mockResolvedValue({
+        mfaRequired: true, enrolmentRequired: false, challengeToken: 't'.repeat(64),
+        expiresIn: 300, passkeyAvailable: true, totpAvailable: true,
+      });
+      completeMfaWithPasskey.mockRejectedValue({
+        status: 400,
+        data: { error: 'Passkey sign-in failed', code: 'PASSKEY_FAILED' },
+      });
+      render(<Login />);
+
+      await userEvent.type(screen.getByLabelText(/email/i), 'jane@acme.com');
+      await userEvent.type(screen.getByLabelText(/^password/i), 'secret123');
+      await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Use your passkey instead' }));
+
+      expect(await screen.findByText(FAILED)).toBeInTheDocument();
+      expect(screen.queryByText('Welcome back.')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Use your passkey instead' })).toBeEnabled();
+    });
+
+    test('any other 401 at the second step stays on the step too', async () => {
       login.mockResolvedValue({
         mfaRequired: true, enrolmentRequired: false, challengeToken: 't'.repeat(64),
         expiresIn: 300, passkeyAvailable: true, totpAvailable: true,
@@ -260,9 +302,8 @@ describe('Login', () => {
       await userEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
       await userEvent.click(await screen.findByRole('button', { name: 'Use your passkey instead' }));
 
-      await waitFor(() => expect(completeMfaWithPasskey).toHaveBeenCalledWith('t'.repeat(64)));
       expect(await screen.findByText(FAILED)).toBeInTheDocument();
-      expect(screen.getByText('Welcome back.')).toBeInTheDocument();
+      expect(screen.queryByText('Welcome back.')).not.toBeInTheDocument();
     });
   });
 });
