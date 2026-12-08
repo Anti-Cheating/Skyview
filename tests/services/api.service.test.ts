@@ -118,6 +118,22 @@ describe('ApiService request layer', () => {
     expect(localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)).toBeNull();
     window.removeEventListener('auth:logout', onLogout);
   });
+
+  test('skipAuthRecovery: a plain 401 is returned to the caller without refresh or sign-out', async () => {
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'old');
+    localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, 'r0');
+    const onLogout = vi.fn();
+    window.addEventListener('auth:logout', onLogout);
+    fetchMock.mockResolvedValue(jsonResponse(401, { error: 'Passkey sign-in failed' }));
+
+    await expect(
+      ApiService.post('/mfa/reauth/passkey/verify', {}, { skipAuthRecovery: true }),
+    ).rejects.toMatchObject({ status: 401, data: { error: 'Passkey sign-in failed' } });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onLogout).not.toHaveBeenCalled();
+    expect(localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)).toBe('old');
+    window.removeEventListener('auth:logout', onLogout);
+  });
 });
 
 describe('refreshAccessToken', () => {

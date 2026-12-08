@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode , useRef} from 'react';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/browser';
 import { AuthService } from '../services/auth.service';
 import { startTokenAutoRefresh, stopTokenAutoRefresh } from '../services/api.service';
 import type { User, LoginCredentials, SignupCredentials } from '../types/auth.types';
@@ -17,6 +18,13 @@ interface AuthContextType {
   login: (credentials: LoginCredentials) => Promise<MfaChallenge | null>;
   /** Finish a challenge with a TOTP value or a recovery code. */
   completeMfa: (challengeToken: string, code: string) => Promise<void>;
+  /** Finish a challenge with one of the user's passkeys (runs the prompt). */
+  completeMfaWithPasskey: (challengeToken: string) => Promise<void>;
+  /**
+   * Passwordless sign-in: trade the browser's passkey answer for a session.
+   * Like `login`, it only sets the user; AuthRoute does the redirect.
+   */
+  loginWithPasskey: (flowId: string, response: AuthenticationResponseJSON) => Promise<void>;
   /**
    * Finish a mandated enrolment started at sign-in.
    *
@@ -170,6 +178,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await adoptSession(await MfaService.verifyLogin(challengeToken, code));
   };
 
+  const completeMfaWithPasskey = async (challengeToken: string) => {
+    await adoptSession(await MfaService.verifyLoginWithPasskey(challengeToken));
+  };
+
+  const loginWithPasskey = async (flowId: string, response: AuthenticationResponseJSON) => {
+    await adoptSession(await AuthService.passkeySignIn(flowId, response));
+  };
+
   // Held between confirming enrolment and the user acknowledging their
   // recovery codes. A ref, not state: adopting it must not depend on a
   // re-render having happened.
@@ -238,6 +254,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoading,
       login,
       completeMfa,
+      completeMfaWithPasskey,
+      loginWithPasskey,
       completeMfaEnrolment,
       finishMfaEnrolment,
       signup,

@@ -15,6 +15,13 @@ export interface MfaChallenge {
   challengeToken: string;
   /** Seconds until the challenge expires. */
   expiresIn: number;
+  /** The user has at least one passkey, so the second step can use one. */
+  passkeyAvailable?: boolean;
+  /**
+   * The user has the authenticator app. False for a passkey-only user, whose
+   * code field can then only take a recovery code. Absent means true.
+   */
+  totpAvailable?: boolean;
 }
 
 export interface Session {
