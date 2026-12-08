@@ -1043,7 +1043,10 @@ export default function TeamPage() {
             Sign out everywhere
           </MenuItemMui>
         )}
-        {menuMember && canActOn(menuMember) && coverage[menuMember.id] === 'totp' && (
+        {/* Only where there is an enrolment to clear (authenticator app or passkeys). */}
+        {menuMember &&
+          canActOn(menuMember) &&
+          (coverage[menuMember.id] === 'totp' || coverage[menuMember.id] === 'passkey') && (
           <MenuItemMui
             onClick={() => {
               setResetCode('');
@@ -1158,7 +1161,7 @@ export default function TeamPage() {
                 ? `${resetMember.first_name ?? ''} ${resetMember.last_name ?? ''}`.trim() ||
                   resetMember.email
                 : '';
-              return `${name} loses their authenticator and all recovery codes, and is signed out everywhere. They set it up again at their next sign-in.`;
+              return `${name} loses their authenticator app, passkeys and recovery codes, and is signed out everywhere. They set it up again at their next sign-in.`;
             })()}
           </Secondary>
           {/* Your own code or passkey, so an unlocked laptop can't strip two-factor

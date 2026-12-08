@@ -55,7 +55,8 @@ export interface EnrolmentOffer {
 }
 
 /** How a staff member is covered, for the Owner's gap-detection view. */
-export type MfaCoverage = 'totp' | 'google' | 'none';
+/** Precedence when several apply: totp > passkey > google > none. */
+export type MfaCoverage = 'totp' | 'passkey' | 'google' | 'none';
 
 export interface CompanyMfaUser {
   id: string;

@@ -192,6 +192,25 @@ describe('TeamPage', () => {
       );
     });
 
+    test('a passkey-only member shows "Passkey" and can be reset', async () => {
+      getCompanyStatus.mockResolvedValue({
+        require_mfa: false,
+        users: [{ id: 'm1', email: 'bob@co.com', name: 'Bob Jones', coverage: 'passkey' }],
+      });
+      renderPage();
+      await screen.findByText('Bob Jones');
+      expect(await screen.findByText('Passkey')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /actions|more|menu/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset two-factor' }));
+      expect(
+        await screen.findByText(/Bob Jones loses their authenticator app, passkeys and recovery codes/),
+      ).toBeInTheDocument();
+
+      await userEvent.type(screen.getByLabelText(/your authentication code/i), '123456');
+      await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+      await waitFor(() => expect(resetUser).toHaveBeenCalledWith('m1', { code: '123456' }));
+    });
+
     test('an admin without passkeys confirms with a code only', async () => {
       getCompanyStatus.mockResolvedValue({
         require_mfa: false,

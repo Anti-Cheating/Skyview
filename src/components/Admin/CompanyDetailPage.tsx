@@ -25,6 +25,7 @@ import ActionDialog from './ActionDialog';
 import PlanDialog from './PlanDialog';
 import { useTabParam } from '../../hooks/useTabParam';
 import { coverageStyle } from '../Mfa/coverage';
+import type { MfaCoverage } from '../../types/mfa.types';
 
 interface CompanyInfo {
   id: string; name: string; slug: string; status: string; created_at: string;
@@ -47,7 +48,7 @@ interface UserRow {
   id: string; email: string; name: string | null; status: string;
   verified: boolean; created_at: string; roles: string[];
   /** totp = authenticator, google = satisfied by Google sign-in, none = password only. */
-  mfa?: 'totp' | 'google' | 'none';
+  mfa?: MfaCoverage;
 }
 interface PaymentRow { id: string; amount: number; currency: string; status: string; paid_at: string | null; created_at: string; }
 interface InvoiceRow { id: string; period: string; total_usd: number; status: string; created_at: string; }
@@ -216,11 +217,12 @@ export default function CompanyDetailPage() {
         header: '',
         width: 100,
         align: 'right',
-        // Only offer a reset where there is an enrolment to clear. A Google
-        // or password-only user has nothing to reset, and showing the button
-        // anyway invites a pointless destructive click.
+        // Only offer a reset where there is an enrolment to clear (an
+        // authenticator app or passkeys). A Google or password-only user has
+        // nothing to reset, and showing the button anyway invites a pointless
+        // destructive click.
         render: (u) =>
-          u.mfa === 'totp' ? (
+          u.mfa === 'totp' || u.mfa === 'passkey' ? (
             <Button
               size="small"
               onClick={() => { setMfaConfirm(''); setMfaMsg(''); setMfaTarget(u); }}
@@ -434,8 +436,8 @@ export default function CompanyDetailPage() {
               the user themselves, such as a locked-out sole Owner.
             </Alert>
             <Caption sx={{ color: TOKENS.textSecondary }}>
-              Clears their authenticator and recovery codes and signs them out
-              everywhere. Type their email to confirm.
+              Clears their authenticator app, passkeys and recovery codes and
+              signs them out everywhere. Type their email to confirm.
             </Caption>
             <TextField
               size="small"
