@@ -148,14 +148,17 @@ export function useBrowserCamera(sessionId: string | undefined, enabled: boolean
     socket.on('start-camera', () => {
       if (cam) return;
       if (!worker) {
-        // CLASSIC worker, deliberately (S-1a). A module worker has no
-        // importScripts, which is why camera.worker.ts used to fetch
-        // mediapipe's wasm glue and run it through (0, eval) — and that one
-        // call forced 'unsafe-eval' into the app's CSP, weakening the main
-        // defence against XSS across the whole product. Vite bundles a
-        // classic worker as an IIFE, so the imports still resolve at build
-        // time and tasks-vision can load its own glue the normal way.
-        worker = new Worker(new URL('../services/gaze/camera.worker.ts', import.meta.url));
+        // MODULE worker. A classic worker was tried, to remove the
+        // (0, eval) in camera.worker.ts and with it the 'unsafe-eval' in the
+        // CSP — but Vite serves worker source as an ES module in dev, so a
+        // classic worker dies on the first `import` with "Cannot use import
+        // statement outside a module". That breaks the gaze feature for
+        // anyone running `vite dev`. Verified headlessly, not assumed.
+        //
+        // Removing the eval is still worth doing (S-1a); it needs a route
+        // that works in dev too, e.g. mediapipe's ESM entry or a prebuilt
+        // glue shipped as an asset. Tracked separately.
+        worker = new Worker(new URL('../services/gaze/camera.worker.ts', import.meta.url), { type: 'module' });
         worker.postMessage({ type: 'config', ...config });
       }
       cam = new BrowserCamera(socket, sessionId, worker);

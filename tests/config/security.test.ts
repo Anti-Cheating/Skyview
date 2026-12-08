@@ -59,37 +59,32 @@ describe('S-2: security response headers', () => {
     expect(csp).toContain('http://127.0.0.1:48123');
   });
 
-  test("does not allow 'unsafe-eval' (S-1a)", () => {
-    // It used to. src/services/gaze/camera.worker.ts ran (0, eval)(glue) to
-    // load mediapipe's wasm loader, because tasks-vision uses importScripts
-    // and that throws in a MODULE worker. One line in a web worker therefore
-    // widened the policy for the entire app — the difference between an XSS
-    // being contained and being a foothold. The worker is now created as a
-    // classic worker, so importScripts works and the eval is gone.
-    expect(csp).not.toContain("'unsafe-eval'");
-  });
-
-  test("still allows wasm compilation, which mediapipe genuinely needs", () => {
-    // 'wasm-unsafe-eval' permits WebAssembly.compile, NOT eval() of a string.
-    expect(csp).toContain("'wasm-unsafe-eval'");
-  });
-
-  test("the gaze worker no longer calls eval", () => {
+  test("'unsafe-eval' is present, and only because the gaze worker still needs it", () => {
+    // Not an oversight, and not permanent. camera.worker.ts runs
+    // (0, eval)(glue) to load mediapipe's wasm loader, because tasks-vision
+    // uses importScripts and that throws in a MODULE worker.
+    //
+    // A classic worker WAS tried, which would have removed both. Vite serves
+    // worker source as an ES module in dev, so the classic worker died on the
+    // first import with "Cannot use import statement outside a module" —
+    // breaking the gaze feature for anyone running `vite dev`. Found by
+    // loading the worker headlessly, not by reasoning about it.
+    //
+    // This test ties the two together: the day the eval goes, this fails and
+    // whoever removed it has to take 'unsafe-eval' out of the CSP as well.
     const worker = readFileSync(root('src/services/gaze/camera.worker.ts'), 'utf8');
     const code = worker
       .split('\n')
-      .filter((l) => !l.trim().startsWith('//'))   // ignore the explanatory comment
+      .filter((l) => !l.trim().startsWith('//'))
       .join('\n');
-    expect(code).not.toMatch(/\(\s*0\s*,\s*eval\s*\)/);
-    expect(code).not.toMatch(/\beval\s*\(/);
+    const stillEvals = /\(\s*0\s*,\s*eval\s*\)/.test(code);
+    expect(csp.includes("'unsafe-eval'")).toBe(stillEvals);
   });
 
-  test("the gaze worker is created as a classic worker", () => {
-    // A module worker has no importScripts, which is what forced the eval.
-    const hook = readFileSync(root('src/hooks/useBrowserCamera.ts'), 'utf8');
-    const creation = hook.slice(hook.indexOf('new Worker('));
-    expect(creation.slice(0, 200)).not.toContain("type: 'module'");
+  test("still allows wasm compilation, which mediapipe genuinely needs", () => {
+    expect(csp).toContain("'wasm-unsafe-eval'");
   });
+
 });
 
 // ── S-7: a production build must not silently point at localhost ──────────
