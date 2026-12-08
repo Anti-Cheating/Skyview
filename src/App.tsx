@@ -46,7 +46,8 @@ import AuditLogPage from './components/Settings/AuditLogPage';
 import AuditDetailPage from './components/Settings/AuditDetailPage';
 import AdminContactQueriesPage from './components/Admin/ContactQueriesPage';
 import AdminPlansPage from './components/Admin/PlansPage';
-import { isCompanyManagerRole } from './config/constants';
+import { isCompanyManagerRole, isStaffRole } from './config/constants';
+import { useActivityHeartbeat } from './hooks/useActivityHeartbeat';
 import { trackPageview } from './lib/analytics';
 
 /**
@@ -60,6 +61,17 @@ function RouteAnalytics() {
     trackPageview(location.pathname + location.search);
   }, [location.pathname, location.search]);
   return null;
+}
+
+function ActivityHeartbeat() {
+  useActivityHeartbeat();
+  return null;
+}
+
+/** Mounts the idle-timer heartbeat only while a staff user is signed in. */
+function StaffHeartbeat() {
+  const { user, isAuthenticated } = useAuth();
+  return isAuthenticated && isStaffRole(user?.role) ? <ActivityHeartbeat /> : null;
 }
 
 function SourceDetector() {
@@ -191,6 +203,7 @@ function AppRoutes() {
   return (
     <>
       <SourceDetector />
+      <StaffHeartbeat />
       <Routes>
         <Route path="/login" element={<AuthRoute><Login /></AuthRoute>} />
         <Route path="/signup" element={<AuthRoute><Signup /></AuthRoute>} />

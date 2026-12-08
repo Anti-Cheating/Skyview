@@ -2,6 +2,23 @@ import { ENV } from '../config/env';
 import { STORAGE_KEYS, ERROR_MESSAGES } from '../config/constants';
 import type { ApiResponse, ApiError } from '../types/api.types';
 import { pushHelperToken } from './helperBridge';
+import { setSignOutReason } from './signOutReason';
+
+/** `background` marks polling/timer calls so they do not count as user activity. */
+export type ApiRequestOptions = RequestInit & { background?: boolean };
+
+const BACKGROUND_HEADER = 'X-Trueyy-Background';
+
+function isSessionCode(code: unknown): code is string {
+  return typeof code === 'string' && code.startsWith('SESSION_');
+}
+
+/** Clear local auth and tell the app, but only if a session was still held, so a burst of coded 401s logs out once. */
+function endSessionLocally(): void {
+  const hadSession = !!localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+  clearAuthData();
+  if (hadSession) window.dispatchEvent(new CustomEvent('auth:logout'));
+}
 
 export type ApiBaseUrl = 'auth' | string;
 
@@ -36,10 +53,19 @@ export async function refreshAccessToken(): Promise<string | null> {
     try {
       const resp = await fetch(`${ENV.AUTH_API_URL}/auth/refresh`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', [BACKGROUND_HEADER]: '1' },
         body: JSON.stringify({ refreshToken }),
       });
-      if (!resp.ok) return null;
+      if (!resp.ok) {
+        // First coded rejection carries the reason; later refreshes return a
+        // plain 401, which must not replace it.
+        const code = resp.status === 401 ? (await resp.json().catch(() => null))?.code : null;
+        if (isSessionCode(code)) {
+          setSignOutReason(code);
+          endSessionLocally();
+        }
+        return null;
+      }
       const body = await resp.json();
       const newAccess = body?.data?.accessToken || body?.accessToken;
       const newRefresh = body?.data?.refreshToken || body?.refreshToken;
@@ -101,10 +127,11 @@ export function stopTokenAutoRefresh(): void {
 
 async function apiRequest<T = any>(
   endpoint: string,
-  options: RequestInit = {},
+  rawOptions: ApiRequestOptions = {},
   baseUrl: ApiBaseUrl = 'auth',
   _retried = false,
 ): Promise<ApiResponse<T>> {
+  const { background, ...options } = rawOptions;
   const base = getBaseUrl(baseUrl);
   const url = endpoint.startsWith('http') ? endpoint : `${base}${endpoint}`;
   const token = getAccessToken();
@@ -113,6 +140,7 @@ async function apiRequest<T = any>(
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> || {}),
   };
+  if (background) headers[BACKGROUND_HEADER] = '1';
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const requestOptions: RequestInit = { ...options, headers };
@@ -130,12 +158,18 @@ async function apiRequest<T = any>(
     }
 
     if (response.status === 401) {
+      // The server says the session itself is over: no refresh can help.
+      if (isSessionCode(data?.code)) {
+        setSignOutReason(data.code);
+        endSessionLocally();
+        throw { message: ERROR_MESSAGES.UNAUTHORIZED, status: 401, data } as ApiError;
+      }
       // First 401: try a single refresh-and-retry. Don't refresh on the
       // /auth/refresh endpoint itself or we'd loop forever.
       if (!_retried && !endpoint.includes('/auth/refresh')) {
         const newToken = await refreshAccessToken();
         if (newToken) {
-          return apiRequest<T>(endpoint, options, baseUrl, true);
+          return apiRequest<T>(endpoint, rawOptions, baseUrl, true);
         }
       }
       clearAuthData();
@@ -158,22 +192,22 @@ async function apiRequest<T = any>(
 }
 
 export class ApiService {
-  static async get<T = any>(endpoint: string, options?: RequestInit, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
+  static async get<T = any>(endpoint: string, options?: ApiRequestOptions, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
     return apiRequest<T>(endpoint, { ...options, method: 'GET' }, baseUrl);
   }
-  static async post<T = any>(endpoint: string, body?: any, options?: RequestInit, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
+  static async post<T = any>(endpoint: string, body?: any, options?: ApiRequestOptions, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
     const isFormData = body instanceof FormData;
     return apiRequest<T>(endpoint, { ...options, method: 'POST', body: isFormData ? body : (body ? JSON.stringify(body) : undefined) }, baseUrl);
   }
-  static async put<T = any>(endpoint: string, body?: any, options?: RequestInit, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
+  static async put<T = any>(endpoint: string, body?: any, options?: ApiRequestOptions, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
     const isFormData = body instanceof FormData;
     return apiRequest<T>(endpoint, { ...options, method: 'PUT', body: isFormData ? body : (body ? JSON.stringify(body) : undefined) }, baseUrl);
   }
-  static async patch<T = any>(endpoint: string, body?: any, options?: RequestInit, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
+  static async patch<T = any>(endpoint: string, body?: any, options?: ApiRequestOptions, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
     const isFormData = body instanceof FormData;
     return apiRequest<T>(endpoint, { ...options, method: 'PATCH', body: isFormData ? body : (body ? JSON.stringify(body) : undefined) }, baseUrl);
   }
-  static async delete<T = any>(endpoint: string, options?: RequestInit, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
+  static async delete<T = any>(endpoint: string, options?: ApiRequestOptions, baseUrl: ApiBaseUrl = 'auth'): Promise<ApiResponse<T>> {
     return apiRequest<T>(endpoint, { ...options, method: 'DELETE' }, baseUrl);
   }
 }
