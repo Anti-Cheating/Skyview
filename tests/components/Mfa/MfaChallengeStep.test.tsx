@@ -130,4 +130,59 @@ describe('MfaChallengeStep', () => {
     setup();
     expect(screen.getByText(/ask an administrator/i)).toBeInTheDocument();
   });
+
+  describe('passkeys', () => {
+    const onPasskey = vi.fn();
+    beforeEach(() => onPasskey.mockReset());
+
+    const renderWith = (extra: { passkeyAvailable?: boolean; totpAvailable?: boolean }) =>
+      render(
+        <MfaChallengeStep
+          expiresIn={300}
+          onSubmit={onSubmit}
+          onStartOver={onStartOver}
+          onPasskey={onPasskey}
+          {...extra}
+        />,
+      );
+
+    test('second step offers passkey when passkeyAvailable; passkey-only shows "Use your passkey" + recovery code field', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      onPasskey.mockResolvedValue(undefined);
+
+      // Authenticator app and passkey: the code stays first, passkey is the alternative.
+      const both = renderWith({ passkeyAvailable: true, totpAvailable: true });
+      expect(screen.getByLabelText(/authentication code/i)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Use your passkey instead' }));
+      expect(onPasskey).toHaveBeenCalledTimes(1);
+      both.unmount();
+
+      // No passkey on the account: no passkey button.
+      const none = renderWith({ passkeyAvailable: false, totpAvailable: true });
+      expect(screen.queryByRole('button', { name: /use your passkey/i })).not.toBeInTheDocument();
+      none.unmount();
+
+      // Passkey only: the code field can only take a recovery code.
+      renderWith({ passkeyAvailable: true, totpAvailable: false });
+      expect(screen.getByRole('button', { name: 'Use your passkey' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Recovery code')).toBeInTheDocument();
+      expect(screen.queryByLabelText(/authentication code/i)).not.toBeInTheDocument();
+    });
+
+    test('a cancelled passkey prompt is quiet; a failure shows the generic message', async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      onPasskey.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'NotAllowedError' }));
+      renderWith({ passkeyAvailable: true, totpAvailable: true });
+
+      await user.click(screen.getByRole('button', { name: 'Use your passkey instead' }));
+      await waitFor(() => expect(onPasskey).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      onPasskey.mockRejectedValueOnce(new Error('boom'));
+      await user.click(screen.getByRole('button', { name: 'Use your passkey instead' }));
+      expect(
+        await screen.findByText("Passkey sign-in didn't work. Try again or use another way to sign in."),
+      ).toBeInTheDocument();
+    });
+  });
 });

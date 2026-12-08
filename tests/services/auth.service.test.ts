@@ -204,3 +204,18 @@ describe('AuthService token helpers', () => {
     expect(AuthService.isAuthenticated()).toBe(false);
   });
 });
+
+describe('AuthService passkey sign-in', () => {
+  test('passkeySignInOptions returns the options and the flow id', async () => {
+    post.mockResolvedValue({ success: true, data: { options: { challenge: 'c' }, flowId: 'f1' } });
+    expect(await AuthService.passkeySignInOptions()).toEqual({ options: { challenge: 'c' }, flowId: 'f1' });
+    expect(post).toHaveBeenCalledWith('/auth/passkey/options');
+  });
+
+  test('passkeySignIn posts the flow id and the assertion and returns the session', async () => {
+    post.mockResolvedValue({ success: true, data: authData });
+    const response = { id: 'cred' };
+    expect(await AuthService.passkeySignIn('f1', response as never)).toBe(authData);
+    expect(post).toHaveBeenCalledWith('/auth/passkey/verify', { flowId: 'f1', response });
+  });
+});

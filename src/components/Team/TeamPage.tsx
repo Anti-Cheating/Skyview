@@ -55,6 +55,7 @@ import { MfaService } from '../../services/mfa.service';
 import { CodeField } from '../Mfa/CodeField';
 import type { MfaCoverage } from '../../types/mfa.types';
 import { coverageStyle } from '../Mfa/coverage';
+import { isPasskeyCancel } from '../../utils/webauthn';
 
 type TabValue = 'members' | 'pending';
 
@@ -203,6 +204,9 @@ export default function TeamPage() {
   const [resetMember, setResetMember] = useState<TeamMember | null>(null);
   const [resetCode, setResetCode] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
+  // The acting admin's own factors, loaded when the reset dialog opens: with
+  // passkeys they can confirm with one instead of typing a code.
+  const [ownFactors, setOwnFactors] = useState<{ totp: boolean; passkeys: number } | null>(null);
   const [memberAction, setMemberAction] = useState<'role' | 'transfer' | 'remove' | null>(null);
   const [actionMember, setActionMember] = useState<TeamMember | null>(null);
   const [nextRole, setNextRole] = useState<InviteRole>('Member');
@@ -387,11 +391,45 @@ export default function TeamPage() {
     };
   }, [isOwner, userRole, members]);
 
-  const runReset = async () => {
+  useEffect(() => {
+    if (!resetMember) return;
+    let cancelled = false;
+    MfaService.getStatus()
+      .then((st) => {
+        if (!cancelled) setOwnFactors({ totp: st.enrolled, passkeys: st.passkeyCount });
+      })
+      .catch(() => {
+        // Non-fatal: the code field still works.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resetMember]);
+
+  const runReset = () => (resetCode ? resetWith({ code: resetCode }) : undefined);
+
+  const confirmResetWithPasskey = async () => {
+    if (!resetMember || resetBusy) return;
+    setResetBusy(true);
+    let reauthToken: string;
+    try {
+      reauthToken = await MfaService.reauthWithPasskey();
+    } catch (err) {
+      // Dismissing the browser prompt is a choice, not a failure.
+      if (!isPasskeyCancel(err)) {
+        showError("That passkey check didn't work. Try again or enter a code.");
+      }
+      setResetBusy(false);
+      return;
+    }
+    await resetWith({ reauthToken });
+  };
+
+  const resetWith = async (proof: { code: string } | { reauthToken: string }) => {
     if (!resetMember) return;
     setResetBusy(true);
     try {
-      await MfaService.resetUser(resetMember.id, resetCode);
+      await MfaService.resetUser(resetMember.id, proof);
       const name =
         `${resetMember.first_name ?? ''} ${resetMember.last_name ?? ''}`.trim() ||
         resetMember.email;
@@ -1005,7 +1043,10 @@ export default function TeamPage() {
             Sign out everywhere
           </MenuItemMui>
         )}
-        {menuMember && canActOn(menuMember) && coverage[menuMember.id] === 'totp' && (
+        {/* Only where there is an enrolment to clear (authenticator app or passkeys). */}
+        {menuMember &&
+          canActOn(menuMember) &&
+          (coverage[menuMember.id] === 'totp' || coverage[menuMember.id] === 'passkey') && (
           <MenuItemMui
             onClick={() => {
               setResetCode('');
@@ -1120,18 +1161,33 @@ export default function TeamPage() {
                 ? `${resetMember.first_name ?? ''} ${resetMember.last_name ?? ''}`.trim() ||
                   resetMember.email
                 : '';
-              return `${name} loses their authenticator and all recovery codes, and is signed out everywhere. They set it up again at their next sign-in.`;
+              return `${name} loses their authenticator app, passkeys and recovery codes, and is signed out everywhere. They set it up again at their next sign-in.`;
             })()}
           </Secondary>
-          {/* Your own code, so an unlocked laptop can't strip two-factor
+          {/* Your own code or passkey, so an unlocked laptop can't strip two-factor
               from the whole company. */}
           <CodeField
             value={resetCode}
             onChange={setResetCode}
-            label="Your authentication code"
+            label={
+              ownFactors && !ownFactors.totp && ownFactors.passkeys > 0
+                ? 'Your recovery code'
+                : 'Your authentication code'
+            }
             autoFocus
             onEnter={runReset}
           />
+          {ownFactors && ownFactors.passkeys > 0 && (
+            <ActionButton
+              variant="secondary"
+              fullWidth
+              onClick={confirmResetWithPasskey}
+              disabled={resetBusy}
+              sx={{ mt: 1.5 }}
+            >
+              Confirm with passkey
+            </ActionButton>
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
           <ActionButton

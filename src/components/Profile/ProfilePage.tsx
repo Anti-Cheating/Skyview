@@ -25,6 +25,7 @@ import PersonalTab from './PersonalTab';
 import CompanyTab from './CompanyTab';
 import BrandingPage from '../Settings/BrandingPage';
 import TwoFactorCard from './TwoFactorCard';
+import PasskeysCard from './PasskeysCard';
 import TwoFactorPolicyCard from './TwoFactorPolicyCard';
 import ActiveSessionsCard from './ActiveSessionsCard';
 import SessionPolicyCard from './SessionPolicyCard';
@@ -113,6 +114,7 @@ export default function ProfilePage() {
           }}
         >
           <TwoFactorCard refreshKey={policyVersion} />
+          <PasskeysCard />
           {isManager && (
             <TwoFactorPolicyCard onPolicyChange={() => setPolicyVersion((v) => v + 1)} />
           )}

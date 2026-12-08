@@ -27,6 +27,8 @@ export function coverageStyle(
   switch (coverage) {
     case 'totp':
       return { label: 'Authenticator', fg: TOKENS.success, bg: TOKENS.brandBg };
+    case 'passkey':
+      return { label: 'Passkey', fg: TOKENS.success, bg: TOKENS.brandBg };
     case 'google':
       return { label: 'Google', fg: TOKENS.textSecondary, bg: TOKENS.borderLight };
     default:

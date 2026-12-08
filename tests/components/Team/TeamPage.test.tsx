@@ -35,6 +35,19 @@ vi.mock('../../../src/services/sessions.service', () => ({
   },
 }));
 
+const getCompanyStatus = vi.fn();
+const getStatus = vi.fn();
+const reauthWithPasskey = vi.fn();
+const resetUser = vi.fn();
+vi.mock('../../../src/services/mfa.service', () => ({
+  MfaService: {
+    getCompanyStatus: (...a: unknown[]) => getCompanyStatus(...a),
+    getStatus: (...a: unknown[]) => getStatus(...a),
+    reauthWithPasskey: (...a: unknown[]) => reauthWithPasskey(...a),
+    resetUser: (...a: unknown[]) => resetUser(...a),
+  },
+}));
+
 import TeamPage from '../../../src/components/Team/TeamPage';
 
 const member = {
@@ -52,6 +65,12 @@ beforeEach(() => {
   listMember.mockResolvedValue([]);
   endMember.mockResolvedValue(undefined);
   endAllMember.mockResolvedValue(2);
+  getCompanyStatus.mockResolvedValue({ require_mfa: false, users: [] });
+  getStatus.mockResolvedValue({
+    enrolled: true, passkeyCount: 0, companyRequires: false,
+    recoveryCodesRemaining: 10, recoveryCodesLow: false,
+  });
+  resetUser.mockResolvedValue(undefined);
   authUser = { company_id: 'c1', role: 'Owner' };
   listMembers.mockResolvedValue({ success: true, data: { items: [member], total: 1, page: 1, pageSize: 10 } });
   list.mockResolvedValue({ success: true, data: { items: [invite], total: 1, page: 1, pageSize: 10 } });
@@ -140,6 +159,73 @@ describe('TeamPage', () => {
       expect(await screen.findByText('Chrome on Mac')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: 'Sign out Chrome on Mac' }));
       await waitFor(() => expect(endMember).toHaveBeenCalledWith('m1', 's1'));
+    });
+  });
+
+  describe('two-factor reset', () => {
+    const renderPage = () => render(<MemoryRouter><TeamPage /></MemoryRouter>);
+
+    test('admin reset can be confirmed with a passkey', async () => {
+      getCompanyStatus.mockResolvedValue({
+        require_mfa: false,
+        users: [{ id: 'm1', email: 'bob@co.com', name: 'Bob Jones', coverage: 'totp' }],
+      });
+      // The acting admin has passkeys and no authenticator app.
+      getStatus.mockResolvedValue({
+        enrolled: false, passkeyCount: 1, companyRequires: false,
+        recoveryCodesRemaining: 10, recoveryCodesLow: false,
+      });
+      reauthWithPasskey.mockResolvedValue('r'.repeat(64));
+      renderPage();
+      await screen.findByText('Bob Jones');
+      await userEvent.click(screen.getByRole('button', { name: /actions|more|menu/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset two-factor' }));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Confirm with passkey' }));
+
+      await waitFor(() =>
+        expect(resetUser).toHaveBeenCalledWith('m1', { reauthToken: 'r'.repeat(64) }),
+      );
+      expect(reauthWithPasskey).toHaveBeenCalledTimes(1);
+      expect(showSuccess).toHaveBeenCalledWith(
+        'Two-factor reset for Bob Jones. They have been signed out.',
+      );
+    });
+
+    test('a passkey-only member shows "Passkey" and can be reset', async () => {
+      getCompanyStatus.mockResolvedValue({
+        require_mfa: false,
+        users: [{ id: 'm1', email: 'bob@co.com', name: 'Bob Jones', coverage: 'passkey' }],
+      });
+      renderPage();
+      await screen.findByText('Bob Jones');
+      expect(await screen.findByText('Passkey')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /actions|more|menu/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset two-factor' }));
+      expect(
+        await screen.findByText(/Bob Jones loses their authenticator app, passkeys and recovery codes/),
+      ).toBeInTheDocument();
+
+      await userEvent.type(screen.getByLabelText(/your authentication code/i), '123456');
+      await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+      await waitFor(() => expect(resetUser).toHaveBeenCalledWith('m1', { code: '123456' }));
+    });
+
+    test('an admin without passkeys confirms with a code only', async () => {
+      getCompanyStatus.mockResolvedValue({
+        require_mfa: false,
+        users: [{ id: 'm1', email: 'bob@co.com', name: 'Bob Jones', coverage: 'totp' }],
+      });
+      renderPage();
+      await screen.findByText('Bob Jones');
+      await userEvent.click(screen.getByRole('button', { name: /actions|more|menu/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Reset two-factor' }));
+
+      await userEvent.type(await screen.findByLabelText(/your authentication code/i), '123456');
+      expect(screen.queryByRole('button', { name: 'Confirm with passkey' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+
+      await waitFor(() => expect(resetUser).toHaveBeenCalledWith('m1', { code: '123456' }));
     });
   });
 });

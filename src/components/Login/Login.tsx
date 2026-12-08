@@ -6,7 +6,7 @@
  * (isValidEmail, post-login redirect handled by AuthRoute) is unchanged.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -17,11 +17,20 @@ import {
 } from '@mui/material';
 import {
   Email as EmailIcon,
+  Key as KeyIcon,
   Lock as LockIcon,
   Visibility,
   VisibilityOff,
 } from '@mui/icons-material';
+import { startAuthentication, WebAuthnAbortService } from '@simplewebauthn/browser';
 import { useAuth } from '../../hooks/useAuth';
+import { AuthService } from '../../services/auth.service';
+import {
+  conditionalUiSupported,
+  isPasskeyCancel,
+  passkeysSupported,
+  PASSKEY_SIGNIN_FAILED,
+} from '../../utils/webauthn';
 import type { ApiError } from '../../types/api.types';
 import { isValidEmail, getEmailError } from '../../utils/validation';
 import { AuthCard } from '../common/AuthCard';
@@ -41,7 +50,14 @@ const SIGN_OUT_MESSAGES: Record<string, string> = {
 };
 
 export default function Login() {
-  const { login, completeMfa, completeMfaEnrolment, finishMfaEnrolment } = useAuth();
+  const {
+    login,
+    completeMfa,
+    completeMfaWithPasskey,
+    loginWithPasskey,
+    completeMfaEnrolment,
+    finishMfaEnrolment,
+  } = useAuth();
   const navigate = useNavigate();
   // Read once (and clear) so the notice does not come back on a later visit.
   const [signOutNotice] = useState<string | null>(() => {
@@ -57,6 +73,87 @@ export default function Login() {
   // Set when the password was right but a second factor is outstanding. Held
   // in memory only — it is a handle to a half-finished sign-in, not a session.
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
+
+  // ── Passkeys ──
+  // Only one WebAuthn request can be live at a time, and the library keeps it
+  // in a single shared abort controller (WebAuthnAbortService). Conditional UI
+  // (passkeys offered in the email field's autofill) is that request while the
+  // form is idle; it is cancelled before the button prompts, and on leaving.
+  const showPasskey = passkeysSupported();
+  // Set when the button is pressed, so an autofill request still fetching its
+  // options does not start afterwards and cancel the button's prompt.
+  const buttonPasskey = useRef(false);
+  // Bumped to start a fresh autofill request after a button prompt ended
+  // without signing in.
+  const [conditionalRun, setConditionalRun] = useState(0);
+  // The effect below must not restart whenever the context hands back new
+  // function identities, so it reads the latest one from a ref.
+  const loginWithPasskeyRef = useRef(loginWithPasskey);
+  loginWithPasskeyRef.current = loginWithPasskey;
+
+  useEffect(() => {
+    if (challenge || !passkeysSupported()) return;
+    let live = true;
+    let picked = false;
+    void (async () => {
+      if (!(await conditionalUiSupported()) || !live || buttonPasskey.current) return;
+      const flow = await AuthService.passkeySignInOptions();
+      if (!live || buttonPasskey.current) return;
+      const response = await startAuthentication({
+        optionsJSON: flow.options,
+        useBrowserAutofill: true,
+      });
+      if (!live) return;
+      picked = true;
+      setError('');
+      setLoading(true);
+      try {
+        await loginWithPasskeyRef.current(flow.flowId, response);
+      } finally {
+        if (live) setLoading(false);
+      }
+    })().catch((err) => {
+      // Before a passkey is picked, anything going wrong (no autofill
+      // support, options unavailable, cancelled for the button or on leaving)
+      // just means no autofill offer. Only a picked passkey that then fails
+      // is worth telling the user about.
+      if (live && picked && !isPasskeyCancel(err)) setError(PASSKEY_SIGNIN_FAILED);
+    });
+    return () => {
+      live = false;
+      WebAuthnAbortService.cancelCeremony();
+    };
+  }, [challenge, conditionalRun]);
+
+  const handlePasskeyButton = async () => {
+    if (loading) return;
+    buttonPasskey.current = true;
+    // Cancel the pending autofill request first, so there is never more
+    // than one prompt and its rejection lands as a quiet AbortError.
+    WebAuthnAbortService.cancelCeremony();
+    setError('');
+    setEmailError('');
+    setLoading(true);
+    let signedIn = false;
+    try {
+      const flow = await AuthService.passkeySignInOptions();
+      const response = await startAuthentication({
+        optionsJSON: flow.options,
+        useBrowserAutofill: false,
+      });
+      await loginWithPasskey(flow.flowId, response);
+      // AuthRoute redirects once the user is set, as after a password.
+      signedIn = true;
+    } catch (err) {
+      if (!isPasskeyCancel(err)) setError(PASSKEY_SIGNIN_FAILED);
+    } finally {
+      setLoading(false);
+      if (!signedIn) {
+        buttonPasskey.current = false;
+        setConditionalRun((n) => n + 1);
+      }
+    }
+  };
 
   // Note: post-login redirect (including ?returnTo=) is handled by AuthRoute
   // in App.tsx — once `login()` flips isAuthenticated to true, AuthRoute
@@ -128,6 +225,23 @@ export default function Login() {
     setError('');
   };
 
+  // Only the challenge-invalid 401 (expired, spent, or out of attempts) goes
+  // back to the password step. A failed passkey on a live challenge (400
+  // PASSKEY_FAILED) is rethrown, so the step stays and shows the failure.
+  const secondStepPasskey = async (challengeToken: string) => {
+    try {
+      await completeMfaWithPasskey(challengeToken);
+    } catch (err) {
+      const apiError = err as ApiError & { data?: { code?: string } };
+      if (apiError?.status === 401 && apiError.data?.code === 'MFA_CHALLENGE_INVALID') {
+        restart();
+        setError(PASSKEY_SIGNIN_FAILED);
+        return;
+      }
+      throw err;
+    }
+  };
+
   // Second factor outstanding: the password form is replaced entirely, so
   // there is no way to resubmit credentials from this state.
   if (challenge) {
@@ -153,6 +267,9 @@ export default function Login() {
             expiresIn={challenge.expiresIn}
             onSubmit={(code) => completeMfa(challenge.challengeToken, code)}
             onStartOver={restart}
+            passkeyAvailable={challenge.passkeyAvailable}
+            totpAvailable={challenge.totpAvailable}
+            onPasskey={() => secondStepPasskey(challenge.challengeToken)}
           />
         )}
       </AuthCard>
@@ -213,7 +330,9 @@ export default function Login() {
           onChange={handleEmailChange}
           disabled={loading}
           error={!!emailError}
-          autoComplete="email"
+          // "webauthn" lets the browser offer passkeys in this field's
+          // autofill list (conditional UI).
+          autoComplete="username webauthn"
           autoFocus
           InputProps={{
             startAdornment: (
@@ -294,6 +413,20 @@ export default function Login() {
           {loading ? 'Signing in…' : 'Sign in'}
         </ActionButton>
       </Box>
+
+      {showPasskey && (
+        <ActionButton
+          variant="secondary"
+          type="button"
+          fullWidth
+          onClick={handlePasskeyButton}
+          disabled={loading}
+          startIcon={<KeyIcon sx={{ fontSize: 18 }} />}
+          sx={{ mt: 1.25 }}
+        >
+          Sign in with a passkey
+        </ActionButton>
+      )}
 
       {/* Google sign-in — same endpoint handles both signin and signup
           server-side. Auto-hides if VITE_GOOGLE_CLIENT_ID isn't set. */}

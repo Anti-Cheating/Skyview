@@ -1,3 +1,7 @@
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/browser';
 import { ApiService } from './api.service';
 import { API_ENDPOINTS, STORAGE_KEYS } from '../config/constants';
 import type { User, AuthResponse, LoginCredentials, SignupCredentials } from '../types/auth.types';
@@ -20,6 +24,37 @@ export class AuthService {
       return response.data;
     }
     throw new Error(response.message || 'Login failed');
+  }
+
+  /**
+   * Start a passwordless passkey sign-in. The options ask for any passkey
+   * for this site (no account is named), and `flowId` ties the browser's
+   * answer back to this request.
+   */
+  static async passkeySignInOptions(): Promise<{
+    options: PublicKeyCredentialRequestOptionsJSON;
+    flowId: string;
+  }> {
+    const response = await ApiService.post<{
+      options: PublicKeyCredentialRequestOptionsJSON;
+      flowId: string;
+    }>('/auth/passkey/options');
+    if (response.success && response.data) return response.data;
+    throw new Error(response.message || 'Could not start passkey sign-in');
+  }
+
+  /**
+   * Finish a passwordless passkey sign-in. A passkey is both factors, so the
+   * answer is always a full session, never a challenge. Not stored here: the
+   * caller adopts it the same way as a session from the second step.
+   */
+  static async passkeySignIn(
+    flowId: string,
+    response: AuthenticationResponseJSON,
+  ): Promise<Session> {
+    const res = await ApiService.post<Session>('/auth/passkey/verify', { flowId, response });
+    if (res.success && res.data) return res.data;
+    throw new Error(res.message || 'Passkey sign-in failed');
   }
 
   /** Persist a session produced by finishing a second-factor challenge. */
