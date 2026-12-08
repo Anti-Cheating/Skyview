@@ -26,6 +26,8 @@ import CompanyTab from './CompanyTab';
 import BrandingPage from '../Settings/BrandingPage';
 import TwoFactorCard from './TwoFactorCard';
 import TwoFactorPolicyCard from './TwoFactorPolicyCard';
+import ActiveSessionsCard from './ActiveSessionsCard';
+import SessionPolicyCard from './SessionPolicyCard';
 
 type TabValue = 'personal' | 'company' | 'security';
 
@@ -114,6 +116,8 @@ export default function ProfilePage() {
           {isManager && (
             <TwoFactorPolicyCard onPolicyChange={() => setPolicyVersion((v) => v + 1)} />
           )}
+          <ActiveSessionsCard />
+          {isManager && <SessionPolicyCard />}
         </Box>
       )}
     </Box>
