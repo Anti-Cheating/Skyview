@@ -38,6 +38,8 @@ export default function SessionList({ sessions, onEnd, loading }: SessionListPro
     setBusy(id);
     try {
       await onEnd(id);
+    } catch {
+      // The caller reports its own errors; never leak an unhandled rejection.
     } finally {
       setBusy(null);
     }

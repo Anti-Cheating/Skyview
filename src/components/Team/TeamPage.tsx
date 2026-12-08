@@ -49,6 +49,8 @@ import {
   type TeamMember,
 } from '../../services/invites.service';
 import { useTabParam } from '../../hooks/useTabParam';
+import MemberSessionsDialog from './MemberSessionsDialog';
+import { SessionsService } from '../../services/sessions.service';
 import { MfaService } from '../../services/mfa.service';
 import { CodeField } from '../Mfa/CodeField';
 import type { MfaCoverage } from '../../types/mfa.types';
@@ -192,6 +194,9 @@ export default function TeamPage() {
   const [coverage, setCoverage] = useState<Record<string, MfaCoverage>>({});
   // Needed to label the gap correctly: see Mfa/coverage.ts.
   const [requiresMfa, setRequiresMfa] = useState(false);
+  const [sessionsMember, setSessionsMember] = useState<TeamMember | null>(null);
+  const [signOutMember, setSignOutMember] = useState<TeamMember | null>(null);
+  const [signOutBusy, setSignOutBusy] = useState(false);
   const [resetMember, setResetMember] = useState<TeamMember | null>(null);
   const [resetCode, setResetCode] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
@@ -396,6 +401,23 @@ export default function TeamPage() {
       showError(err?.data?.error || err?.message || 'Could not reset two-factor');
     } finally {
       setResetBusy(false);
+    }
+  };
+
+  const memberName = (m: TeamMember) =>
+    `${m.first_name ?? ''} ${m.last_name ?? ''}`.trim() || m.email;
+
+  const runSignOutEverywhere = async () => {
+    if (!signOutMember) return;
+    setSignOutBusy(true);
+    try {
+      const n = await SessionsService.endAllMember(signOutMember.id);
+      showSuccess(`Signed out of ${n} ${n === 1 ? 'session' : 'sessions'}`);
+      setSignOutMember(null);
+    } catch (err: any) {
+      showError(err?.data?.error || err?.message || 'Could not sign out this member');
+    } finally {
+      setSignOutBusy(false);
     }
   };
 
@@ -621,7 +643,7 @@ export default function TeamPage() {
       // No menu at all on rows nothing can be done to — your own row, the
       // Owner's row, and (for an Admin) other Admins.
       render: (m) =>
-        canActOn(m) ? (
+        canActOn(m) || (canManage && m.id !== user?.id) ? (
           <IconButton
             size="small"
             onClick={(e) => openMemberMenu(e, m)}
@@ -632,7 +654,7 @@ export default function TeamPage() {
           </IconButton>
         ) : null,
     },
-  ], [isOwner, user?.id, coverage, requiresMfa]);
+  ], [isOwner, canManage, user?.id, coverage, requiresMfa]);
 
   const pendingColumns = useMemo<DataTableColumn<PendingInvite>[]>(() => [
     {
@@ -960,7 +982,27 @@ export default function TeamPage() {
             Transfer ownership
           </MenuItemMui>
         )}
-        {menuMember && coverage[menuMember.id] === 'totp' && (
+        {canManage && menuMember && (
+          <MenuItemMui
+            onClick={() => {
+              setSessionsMember(menuMember);
+              closeMemberMenu();
+            }}
+          >
+            View sessions
+          </MenuItemMui>
+        )}
+        {canManage && menuMember && (
+          <MenuItemMui
+            onClick={() => {
+              setSignOutMember(menuMember);
+              closeMemberMenu();
+            }}
+          >
+            Sign out everywhere
+          </MenuItemMui>
+        )}
+        {menuMember && canActOn(menuMember) && coverage[menuMember.id] === 'totp' && (
           <MenuItemMui
             onClick={() => {
               setResetCode('');
@@ -971,7 +1013,7 @@ export default function TeamPage() {
             Reset two-factor
           </MenuItemMui>
         )}
-        {menuMember && (
+        {menuMember && canActOn(menuMember) && (
           <MenuItemMui
             onClick={() => openMemberAction('remove', menuMember)}
             sx={{ color: TOKENS.error }}
@@ -1023,6 +1065,40 @@ export default function TeamPage() {
               : memberAction === 'transfer'
                 ? 'Transfer ownership'
                 : 'Remove'}
+          </ActionButton>
+        </DialogActions>
+      </Dialog>
+
+      <MemberSessionsDialog
+        open={!!sessionsMember}
+        userId={sessionsMember?.id ?? null}
+        name={sessionsMember ? memberName(sessionsMember) : ''}
+        onClose={() => setSessionsMember(null)}
+      />
+
+      <Dialog
+        open={!!signOutMember}
+        onClose={() => !signOutBusy && setSignOutMember(null)}
+        fullWidth
+        maxWidth="xs"
+        aria-labelledby="sign-out-everywhere-title"
+      >
+        <DialogTitle id="sign-out-everywhere-title" sx={{ fontSize: '1rem', fontWeight: 600 }}>
+          Sign out everywhere?
+        </DialogTitle>
+        <DialogContent>
+          <Secondary sx={{ color: TOKENS.textSecondary }}>
+            {signOutMember
+              ? `${memberName(signOutMember)} will be signed out of every device and will need to sign in again.`
+              : ''}
+          </Secondary>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <ActionButton variant="secondary" onClick={() => setSignOutMember(null)} disabled={signOutBusy}>
+            Cancel
+          </ActionButton>
+          <ActionButton onClick={runSignOutEverywhere} loading={signOutBusy}>
+            Sign out everywhere
           </ActionButton>
         </DialogActions>
       </Dialog>
