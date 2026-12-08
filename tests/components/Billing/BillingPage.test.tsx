@@ -11,7 +11,14 @@ vi.mock('../../../src/contexts/SnackbarContext', () => ({
   useSnackbar: () => ({ showError: vi.fn(), showSuccess: vi.fn() }),
 }));
 
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+vi.mock('react-router-dom', () => ({
+  useNavigate: () => vi.fn(),
+  // useTabParam() reads the tab out of the query string, so a page tree that
+  // contains a tabbed view needs this even when the test never touches tabs.
+  // Without it the render throws a mock error naming react-router-dom rather
+  // than the page under test, which is why this was awkward to place.
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+}));
 
 const getSubscription = vi.fn();
 const listInvoices = vi.fn();

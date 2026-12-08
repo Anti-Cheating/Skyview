@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { isHttpsUrl } from '../../utils/validation';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Box, Chip, CircularProgress, Dialog, DialogTitle, DialogContent, DialogActions,
@@ -391,7 +392,7 @@ function RoundDialog({
     if (!startDateTime || !startDateTime.isValid() || startDateTime.isBefore(dayjs())) return setError('Pick a valid future time');
     if (!meeting.googleAuto) {
       if (!meeting.link.trim()) return setError('Meeting link is required (or connect Google to auto-generate)');
-      try { new URL(meeting.link.trim()); } catch { return setError('Meeting link must be a valid URL'); }
+      if (!isHttpsUrl(meeting.link)) return setError('Meeting link must be an https:// URL');
     }
     setSaving(true);
     setError(null);

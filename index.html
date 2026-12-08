@@ -4,15 +4,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Dev-time policy only. Production is served the real Content-Security-Policy
+       as an HTTP response header from vercel.json, which also carries
+       frame-ancestors / base-uri / form-action — directives a <meta> CSP cannot
+       express. Both apply in production and a request must satisfy each, so this
+       tag can stay permissive enough for `vite dev` without loosening prod. -->
   <meta http-equiv="Content-Security-Policy" content="
         default-src 'self';
-        script-src 'self' 'unsafe-eval' blob: https://accounts.google.com https://apis.google.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com;
-        script-src-elem 'self' 'unsafe-eval' blob: https://accounts.google.com https://apis.google.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com;
+        script-src 'self' 'wasm-unsafe-eval' blob: https://accounts.google.com https://apis.google.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com;
+        script-src-elem 'self' 'wasm-unsafe-eval' blob: https://accounts.google.com https://apis.google.com https://checkout.razorpay.com https://cdn.razorpay.com https://www.googletagmanager.com;
         style-src 'self' 'unsafe-inline' https://accounts.google.com;
         font-src 'self' data: blob: https:;
         img-src 'self' data: https:;
-        connect-src 'self' http://localhost:4000 http://127.0.0.1:4000 ws://localhost:4000 ws://127.0.0.1:4000 http://localhost:48123 http://127.0.0.1:48123 https://cortex-production-1dea.up.railway.app wss://cortex-production-1dea.up.railway.app https://cortex-production-caca.up.railway.app wss://cortex-production-caca.up.railway.app https://api.trueyy.com wss://api.trueyy.com https://accounts.google.com https://*.razorpay.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com;
+        connect-src 'self' http://localhost:4000 http://127.0.0.1:4000 ws://localhost:4000 ws://127.0.0.1:4000 http://localhost:48123 http://127.0.0.1:48123 https://api.trueyy.com wss://api.trueyy.com https://accounts.google.com https://*.razorpay.com https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com;
         frame-src 'self' https://accounts.google.com https://*.razorpay.com;
+        base-uri 'self';
+        form-action 'self';
+        object-src 'none';
       " />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <!-- iOS Safari status-bar tint matches the dark sidebar/navbar so

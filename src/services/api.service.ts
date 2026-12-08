@@ -1,7 +1,7 @@
 import { ENV } from '../config/env';
 import { STORAGE_KEYS, ERROR_MESSAGES } from '../config/constants';
 import type { ApiResponse, ApiError } from '../types/api.types';
-import { pushHelperToken } from './helperBridge';
+import { refreshHelperToken } from './helperBridge';
 
 export type ApiBaseUrl = 'auth' | string;
 
@@ -46,11 +46,22 @@ export async function refreshAccessToken(): Promise<string | null> {
       if (!newAccess) return null;
       localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, newAccess);
       if (newRefresh) localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, newRefresh);
-      // Push the fresh token into the running helper daemon so its
-      // mid-session pulse / windows / image-analysis / R2 upload calls
-      // stop using the stale JWT. Fire-and-forget — daemon may not be
-      // running, that's fine.
-      pushHelperToken(newAccess).catch(() => {});
+      // Refresh the daemon's credential so its mid-session pulse / windows /
+      // image-analysis calls stop using a stale one. Fire-and-forget — the
+      // daemon may not be running, that's fine.
+      //
+      // S-4: this used to push `newAccess`, the ACCOUNT token, which would
+      // have undone the scoping the moment the first refresh fired. It now
+      // mints a token bound to whatever session the daemon reports.
+      // Fully isolated: a throw here (daemon absent, bad response, anything)
+      // must not turn a SUCCESSFUL account-token refresh into a failure. The
+      // outer catch would otherwise swallow it and return null, logging the
+      // user out because a local helper was unhappy.
+      try {
+        void refreshHelperToken().catch(() => {});
+      } catch {
+        /* helper is best-effort */
+      }
       return newAccess;
     } catch {
       return null;

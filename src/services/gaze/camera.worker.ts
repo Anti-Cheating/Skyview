@@ -28,13 +28,14 @@ const JPEG_QUALITY = 0.6;
 let landmarker: Promise<FaceLandmarker> | null = null;
 function getLandmarker(): Promise<FaceLandmarker> {
   landmarker ??= (async () => {
-    // tasks-vision loads its wasm glue with importScripts, which throws in a
-    // module worker (Vite's workers are modules). Run the glue ourselves in
-    // global scope (indirect eval defines its ModuleFactory) and make
-    // tasks-vision's own load a no-op.
-    const glue = await (await fetch(wasmLoaderPath)).text();
-    (0, eval)(glue);
-    (self as unknown as { importScripts: () => void }).importScripts = () => {};
+    // This runs as a CLASSIC worker (see useBrowserCamera), so importScripts
+    // exists and tasks-vision loads its own wasm glue the normal way.
+    //
+    // It used to be a module worker, where importScripts is absent, so the
+    // glue was fetched and run through (0, eval). That single call is what
+    // required 'unsafe-eval' in the app's CSP — one line in a web worker
+    // widening the policy for the whole product, which is the difference
+    // between an XSS being contained and being a foothold.
     return FaceLandmarker.createFromOptions(
       { wasmLoaderPath, wasmBinaryPath },
       { baseOptions: { modelAssetPath, delegate: 'CPU' }, runningMode: 'VIDEO', numFaces: 2 },
