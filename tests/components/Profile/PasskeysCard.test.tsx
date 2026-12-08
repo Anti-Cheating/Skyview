@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const list = vi.fn();
@@ -84,6 +84,25 @@ describe('PasskeysCard', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
     expect(await screen.findByText('Save your recovery codes')).toBeInTheDocument();
     expect(screen.getByText('aaaa-bbbb')).toBeInTheDocument();
+  });
+
+  test('the recovery codes dialog closes only via Done (not Escape or the backdrop)', async () => {
+    list.mockResolvedValue([]);
+    add.mockResolvedValue({ passkey: mk({}), recoveryCodes: ['aaaa-bbbb', 'cccc-dddd'] });
+    render(<PasskeysCard />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a passkey' }));
+    expect(await screen.findByText('Save your recovery codes')).toBeInTheDocument();
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    // MUI treats a mousedown+click on the dialog container (outside the paper) as a backdrop click.
+    const container = document.querySelector('.MuiDialog-container') as HTMLElement;
+    fireEvent.mouseDown(container);
+    fireEvent.click(container);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.getByText('Save your recovery codes')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByText('Save your recovery codes')).not.toBeInTheDocument());
   });
 
   test('REAUTH_REQUIRED shows the sign-in-again message', async () => {

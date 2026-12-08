@@ -291,8 +291,8 @@ export default function PasskeysCard() {
         </Typography>
       )}
 
-      {/* ── Recovery codes ── */}
-      <Dialog open={!!codes} onClose={() => setCodes(null)} maxWidth="xs" fullWidth>
+      {/* ── Recovery codes ── shown once, so only "Done" closes it (no Escape or backdrop). */}
+      <Dialog open={!!codes} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontSize: '1rem', fontWeight: 600 }}>Save your recovery codes</DialogTitle>
         <DialogContent>
           {codes && <RecoveryCodeList codes={codes} accountLabel={user?.email ?? 'trueyy'} />}
