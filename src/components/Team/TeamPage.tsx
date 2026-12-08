@@ -158,6 +158,9 @@ export default function TeamPage() {
   const companyId = user?.company_id ?? null;
   const userRole = user?.role;
   const canManage = userRole === 'Owner' || userRole === 'Admin' || userRole === 'System Admin';
+  // Session management is the customer's own Owner/Admin only; the API
+  // refuses everyone else (an internal System Admin included).
+  const canManageSessions = userRole === 'Owner' || userRole === 'Admin';
 
   const [tab, setTab] = useTabParam<TabValue>('tab', 'members');
   const [pending, setPending] = useState<PendingInvite[]>([]);
@@ -643,7 +646,7 @@ export default function TeamPage() {
       // No menu at all on rows nothing can be done to — your own row, the
       // Owner's row, and (for an Admin) other Admins.
       render: (m) =>
-        canActOn(m) || (canManage && m.id !== user?.id) ? (
+        canActOn(m) || (canManageSessions && m.id !== user?.id) ? (
           <IconButton
             size="small"
             onClick={(e) => openMemberMenu(e, m)}
@@ -654,7 +657,7 @@ export default function TeamPage() {
           </IconButton>
         ) : null,
     },
-  ], [isOwner, canManage, user?.id, coverage, requiresMfa]);
+  ], [isOwner, canManageSessions, user?.id, coverage, requiresMfa]);
 
   const pendingColumns = useMemo<DataTableColumn<PendingInvite>[]>(() => [
     {
@@ -982,7 +985,7 @@ export default function TeamPage() {
             Transfer ownership
           </MenuItemMui>
         )}
-        {canManage && menuMember && (
+        {canManageSessions && menuMember && (
           <MenuItemMui
             onClick={() => {
               setSessionsMember(menuMember);
@@ -992,7 +995,7 @@ export default function TeamPage() {
             View sessions
           </MenuItemMui>
         )}
-        {canManage && menuMember && (
+        {canManageSessions && menuMember && (
           <MenuItemMui
             onClick={() => {
               setSignOutMember(menuMember);

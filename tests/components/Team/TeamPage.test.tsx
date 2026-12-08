@@ -101,6 +101,16 @@ describe('TeamPage', () => {
       expect(screen.getByRole('menuitem', { name: 'Sign out everywhere' })).toBeInTheDocument();
     });
 
+    test('System Admin does not see the session actions (the API only allows Owner/Admin)', async () => {
+      authUser = { company_id: 'c1', role: 'System Admin' };
+      renderPage();
+      await screen.findByText('Bob Jones');
+      const actions = screen.queryByRole('button', { name: /actions|more|menu/i });
+      if (actions) await userEvent.click(actions);
+      expect(screen.queryByRole('menuitem', { name: 'View sessions' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Sign out everywhere' })).not.toBeInTheDocument();
+    });
+
     test('Member does not see the session actions', async () => {
       authUser = { company_id: 'c1', role: 'Member' };
       renderPage();
