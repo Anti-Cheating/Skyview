@@ -135,20 +135,46 @@ The category that covers "it failed, and failing was the vulnerability".
 ## If the system uses an LLM
 
 Prompt injection is the top risk in OWASP's LLM list and has been since the
-list began.
+list began. Anthropic's own guidance is that defences are **layered** — there
+is no single fix, and this remains an open research problem. Treat the
+measures below as reducing risk, not removing it.
 
-- Anything a user or a document supplies is **data, never instruction** —
-  including text that arrives through a tool, a retrieved page, or an image.
-- Delimit untrusted content structurally and say in the prompt that it is not
-  to be obeyed. Do not rely on the model's compliance alone.
-- Guard the **output** as well as the input. A guard that only fires when a
-  detector matched fails exactly when the detector missed.
-- Give the model the least agency that works. Every tool it can call is a
-  tool an injection can call.
-- Validate model output before it reaches a sink — a database, a shell, a
-  browser, another model.
-- Assume the system prompt will leak. Put no secret in it.
-- Cap spend and volume; unbounded consumption is a denial-of-wallet risk.
+Two threats, defended differently:
+
+- **Direct injection / jailbreak** — the user is the adversary, talking to
+  the model.
+- **Indirect injection** — the model reads third-party content (a web page,
+  an email, a document, a tool result, a window title) that contains hidden
+  instructions. This is the one that catches teams out, because the attacker
+  never talks to the model.
+
+### Rules
+
+- **Keep untrusted content out of privileged channels.** Anthropic's first
+  recommendation is structural: third-party content never goes in the system
+  prompt, and ideally not in plain user text either.
+- **Delimit it and label it as data.** JSON-encoding untrusted content is a
+  documented technique: it makes the boundary explicit rather than
+  typographic.
+- **Put your instruction in its own turn.** Send the instruction in a `user`
+  turn *after* the `tool_result`, rather than embedding it alongside the
+  untrusted content. Claude is trained to treat instructions found inside
+  tool results with scepticism — lean on that rather than against it.
+- **Guard the output as well as the input.** A guard that only fires when a
+  detector matched fails exactly when the detector missed. Decide what a
+  steered answer looks like and check for that independently.
+- **Constrain classifier output.** If a model screens content, use structured
+  outputs so the verdict is a parseable value your code branches on, not
+  prose you regex.
+- **Least agency, least data.** Give the model the minimum access the job
+  needs. Every tool it can call is a tool an injection can call.
+- **Sandbox tool execution.** Run tools with their own restricted
+  permissions, not the application's. Anthropic's own containment work
+  permits writes only inside a workspace and denies network by default.
+- **Assume the system prompt leaks.** Put no secret in it.
+- **Validate model output before a sink** — a database, a shell, a browser,
+  another model.
+- **Cap spend and volume.** Unbounded consumption is a denial-of-wallet risk.
 
 ## If a coding agent writes here
 
@@ -188,6 +214,10 @@ the thing.
 - [OWASP Top 10:2025](https://owasp.org/Top10/2025/0x00_2025-Introduction/)
 - [OWASP Top 10 for LLM Applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
 - [OWASP Secure Coding with AI Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secure_Coding_with_AI_Cheat_Sheet.html)
+- [Anthropic: mitigate jailbreaks and prompt injections](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks)
+- [Anthropic research: prompt injection defenses](https://www.anthropic.com/research/prompt-injection-defenses)
+- [Anthropic research: building trustworthy agents](https://www.anthropic.com/research/trustworthy-agents)
+- [Anthropic engineering: how we contain Claude](https://www.anthropic.com/engineering/how-we-contain-claude)
 - [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
 - [AWS: a control framework for AI coding agents](https://aws.amazon.com/blogs/security/balancing-speed-and-safety-a-control-framework-for-ai-coding-agents/)
 
