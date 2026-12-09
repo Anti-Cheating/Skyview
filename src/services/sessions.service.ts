@@ -34,10 +34,12 @@ export const SessionsService = {
   },
   async getPolicy(): Promise<SessionPolicy> {
     const res = await ApiService.get<SessionPolicy>('/api/companies/me/security');
-    return res.data as SessionPolicy;
+    if (!res.data) throw new Error('Could not load the session policy');
+    return res.data;
   },
   async updatePolicy(p: SessionPolicy): Promise<SessionPolicy> {
     const res = await ApiService.patch<SessionPolicy>('/api/companies/me/security', p);
-    return res.data as SessionPolicy;
+    if (!res.data) throw new Error('Could not save the session policy');
+    return res.data;
   },
 };

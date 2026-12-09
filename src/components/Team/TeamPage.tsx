@@ -199,6 +199,7 @@ export default function TeamPage() {
   // Needed to label the gap correctly: see Mfa/coverage.ts.
   const [requiresMfa, setRequiresMfa] = useState(false);
   const [sessionsMember, setSessionsMember] = useState<TeamMember | null>(null);
+  const [sessionsReload, setSessionsReload] = useState(0);
   const [signOutMember, setSignOutMember] = useState<TeamMember | null>(null);
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [resetMember, setResetMember] = useState<TeamMember | null>(null);
@@ -455,6 +456,9 @@ export default function TeamPage() {
       const n = await SessionsService.endAllMember(signOutMember.id);
       showSuccess(`Signed out of ${n} ${n === 1 ? 'session' : 'sessions'}`);
       setSignOutMember(null);
+      // A sessions dialog left open behind the confirm would otherwise keep
+      // listing sessions that no longer exist.
+      setSessionsReload((k) => k + 1);
     } catch (err: any) {
       showError(err?.data?.error || err?.message || 'Could not sign out this member');
     } finally {
@@ -1118,6 +1122,7 @@ export default function TeamPage() {
         userId={sessionsMember?.id ?? null}
         name={sessionsMember ? memberName(sessionsMember) : ''}
         onClose={() => setSessionsMember(null)}
+        reloadKey={sessionsReload}
       />
 
       <Dialog
