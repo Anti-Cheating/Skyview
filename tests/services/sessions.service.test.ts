@@ -59,4 +59,12 @@ describe('sign-out reason', () => {
     expect(takeSignOutReason()).toBe('SESSION_IDLE');
     expect(takeSignOutReason()).toBeNull();
   });
+  test('getPolicy / updatePolicy reject when the response has no data', async () => {
+    get.mockResolvedValue({ success: true });
+    patch.mockResolvedValue({ success: true });
+    await expect(SessionsService.getPolicy()).rejects.toThrow('Could not load the session policy');
+    await expect(
+      SessionsService.updatePolicy({ sessionIdleMinutes: 15, sessionMaxHours: 8 }),
+    ).rejects.toThrow('Could not save the session policy');
+  });
 });

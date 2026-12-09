@@ -17,6 +17,8 @@ export interface MemberSessionsDialogProps {
   userId: string | null;
   name: string;
   onClose: () => void;
+  /** Bump to reload while open, e.g. after "Sign out everywhere" ends the sessions shown. */
+  reloadKey?: number;
 }
 
 function messageOf(err: unknown, fallback: string): string {
@@ -24,7 +26,7 @@ function messageOf(err: unknown, fallback: string): string {
   return e?.data?.error || e?.message || fallback;
 }
 
-export default function MemberSessionsDialog({ open, userId, name, onClose }: MemberSessionsDialogProps) {
+export default function MemberSessionsDialog({ open, userId, name, onClose, reloadKey = 0 }: MemberSessionsDialogProps) {
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export default function MemberSessionsDialog({ open, userId, name, onClose }: Me
       setSessions([]);
       setError(null);
     }
-  }, [open, userId, load]);
+  }, [open, userId, load, reloadKey]);
 
   // Never rejects: SessionList calls this fire-and-forget.
   const endOne = async (sessionId: string) => {
