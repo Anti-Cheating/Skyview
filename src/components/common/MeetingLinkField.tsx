@@ -115,7 +115,10 @@ export function MeetingLinkField({ value, onChange, disabled, hasExistingEvent, 
   // intact (no navigation). When connected, flip Google Meet into auto mode.
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (CORTEX_ORIGIN && e.origin !== CORTEX_ORIGIN) return;
+      // Fail CLOSED: an expected origin we could not derive is a reason to
+      // refuse, not to accept everything. The old `CORTEX_ORIGIN && ...`
+      // form disabled the check precisely when it could not be performed.
+      if (!CORTEX_ORIGIN || e.origin !== CORTEX_ORIGIN) return;
       const data = e.data as { source?: string; status?: string } | null;
       if (!data || data.source !== 'trueyy-google') return;
       if (data.status === 'connected') {

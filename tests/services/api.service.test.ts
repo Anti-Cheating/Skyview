@@ -1,6 +1,12 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../src/services/helperBridge', () => ({ pushHelperToken: vi.fn().mockResolvedValue(true) }));
+// The refresh path tells the running helper daemon to re-mint its token.
+// S-4 changed that from pushHelperToken(accountToken) to refreshHelperToken(),
+// which asks Cortex for a session-scoped one instead.
+vi.mock('../../src/services/helperBridge', () => ({
+  pushHelperToken: vi.fn().mockResolvedValue(true),
+  refreshHelperToken: vi.fn().mockResolvedValue(true),
+}));
 
 import { ApiService, refreshAccessToken, startTokenAutoRefresh, stopTokenAutoRefresh } from '../../src/services/api.service';
 import { STORAGE_KEYS } from '../../src/config/constants';

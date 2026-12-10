@@ -1,7 +1,16 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import AnalyticsPanel, { summarizeTimeline, filterTimelineToWindow } from '../../../src/components/Monitoring/AnalyticsPanel';
+
+// These pages contain components that call useLocation()/useSearchParams(),
+// so they need a router in the tree. A MemoryRouter is the lightest way to
+// provide one without mocking react-router-dom wholesale — which would then
+// have to be kept in step with every hook the tree happens to use.
+const renderWithRouter: typeof render = ((ui, options) =>
+  render(<MemoryRouter>{ui}</MemoryRouter>, options)) as typeof render;
+
 import type {
   UseRiskSocketReturn,
   WindowResult,
@@ -119,7 +128,7 @@ function fragment(over: Partial<TranscriptFragment> = {}): TranscriptFragment {
 }
 
 function renderPanel(over: Partial<UseRiskSocketReturn> = {}, props: Record<string, unknown> = {}) {
-  return render(
+  return renderWithRouter(
     <AnalyticsPanel
       riskData={makeRiskData(over)}
       onClose={vi.fn()}
@@ -136,7 +145,7 @@ beforeEach(() => {
 
 describe('AnalyticsPanel', () => {
   test('smoke: renders the header + all four tabs, empty Alerts state', () => {
-    render(
+    renderWithRouter(
       <AnalyticsPanel
         riskData={makeRiskData()}
         onClose={vi.fn()}
@@ -155,7 +164,7 @@ describe('AnalyticsPanel', () => {
 
   test('Transcription toggle calls onToggleTranscription with true', async () => {
     const onToggleTranscription = vi.fn();
-    render(
+    renderWithRouter(
       <AnalyticsPanel
         riskData={makeRiskData()}
         onClose={vi.fn()}
@@ -170,7 +179,7 @@ describe('AnalyticsPanel', () => {
 
   test('Analysis toggle calls onToggleAnalysis with true', async () => {
     const onToggleAnalysis = vi.fn();
-    render(
+    renderWithRouter(
       <AnalyticsPanel
         riskData={makeRiskData()}
         onClose={vi.fn()}
@@ -184,7 +193,7 @@ describe('AnalyticsPanel', () => {
   });
 
   test('Capture is disabled while Analysis is off', () => {
-    render(
+    renderWithRouter(
       <AnalyticsPanel
         riskData={makeRiskData()}
         analysisOn={false}
@@ -197,7 +206,7 @@ describe('AnalyticsPanel', () => {
   });
 
   test('switching to the Transcript tab shows the empty-transcript hint', async () => {
-    render(
+    renderWithRouter(
       <AnalyticsPanel
         riskData={makeRiskData()}
         onClose={vi.fn()}
@@ -211,7 +220,7 @@ describe('AnalyticsPanel', () => {
 
   test('"Open meeting link" opens the join URL in a new tab', async () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-    render(
+    renderWithRouter(
       <AnalyticsPanel
         riskData={makeRiskData()}
         interview={{ provider_metadata: { join_url: 'https://meet.google.com/x' } }}
@@ -238,7 +247,7 @@ describe('AnalyticsPanel', () => {
   });
 
   test('toolbar (toggles/capture) is hidden when no toggle handlers are supplied', () => {
-    render(<AnalyticsPanel riskData={makeRiskData()} onClose={vi.fn()} />);
+    renderWithRouter(<AnalyticsPanel riskData={makeRiskData()} onClose={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /capture/i })).not.toBeInTheDocument();
     expect(screen.queryAllByRole('switch')).toHaveLength(0);
   });

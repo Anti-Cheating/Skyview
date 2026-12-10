@@ -139,7 +139,8 @@ export function CalendarImportDialog({
   // Popup connect — same postMessage handshake as the Meeting field.
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (CORTEX_ORIGIN && e.origin !== CORTEX_ORIGIN) return;
+      // Fail closed — see MeetingLinkField for why.
+      if (!CORTEX_ORIGIN || e.origin !== CORTEX_ORIGIN) return;
       const data = e.data as { source?: string; status?: string } | null;
       if (!data || data.source !== 'trueyy-google') return;
       if (data.status === 'connected') {
