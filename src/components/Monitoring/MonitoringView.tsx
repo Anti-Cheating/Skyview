@@ -32,6 +32,7 @@ import {
 import { useRiskSocket, type PanelActivity } from '../../hooks/useRiskSocket';
 import { useSnackbar } from '../../contexts/SnackbarContext';
 import { useHelper } from '../../hooks/useHelper';
+import { useActivityHeartbeat } from '../../hooks/useActivityHeartbeat';
 import { InterviewService } from '../../services/interview.service';
 import { ENV } from '../../config/env';
 import { STORAGE_KEYS } from '../../config/constants';
@@ -63,6 +64,9 @@ export default function MonitoringView() {
   const interviewId = roundId;
   const navigate = useNavigate();
   const { user } = useAuth();
+  // A live interview view counts as active even with no input from the
+  // viewer — for staff only; nobody else has a sign-in session to keep alive.
+  useActivityHeartbeat({ alwaysActive: isStaffRole(user?.role) });
   const userRole = user?.role || USER_ROLES.CANDIDATE;
 
   const [interview, setInterview] = useState<InterviewSession | null>(null);

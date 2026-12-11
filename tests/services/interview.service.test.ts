@@ -106,7 +106,7 @@ describe('InterviewService lifecycle transitions', () => {
     await InterviewService.deactivate('s1');
     expect(post).toHaveBeenLastCalledWith('/interview-sessions/s1/deactivate', {}, undefined, 'auth');
     await InterviewService.heartbeat('s1');
-    expect(post).toHaveBeenLastCalledWith('/interview-sessions/s1/heartbeat', {}, undefined, 'auth');
+    expect(post).toHaveBeenLastCalledWith('/interview-sessions/s1/heartbeat', {}, { background: true }, 'auth');
   });
 
   test('triggerPostAnalysis posts to the analyze route', async () => {

@@ -48,9 +48,15 @@ export class AuthService {
     throw new Error(response.message || 'Signup failed');
   }
 
+  /**
+   * Sign out: the server ends this sign-in session and revokes the refresh
+   * token sent along (which covers tokens minted before sessions existed).
+   * Local state is cleared whether or not the call succeeds.
+   */
   static async logout(): Promise<void> {
     try {
-      await ApiService.post(API_ENDPOINTS.AUTH.LOGOUT);
+      const refreshToken = this.getRefreshToken();
+      await ApiService.post(API_ENDPOINTS.AUTH.LOGOUT, refreshToken ? { refreshToken } : {});
     } catch (error) {
       console.warn('Logout API call failed:', error);
     } finally {

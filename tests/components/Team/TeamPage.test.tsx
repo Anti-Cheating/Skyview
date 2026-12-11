@@ -1,13 +1,16 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
+const showSuccess = vi.fn();
+const showError = vi.fn();
 let authUser: { company_id: string; role: string } | null;
 vi.mock('../../../src/contexts/AuthContext', () => ({
   useAuth: () => ({ user: authUser }),
 }));
 vi.mock('../../../src/contexts/SnackbarContext', () => ({
-  useSnackbar: () => ({ showError: vi.fn(), showSuccess: vi.fn() }),
+  useSnackbar: () => ({ showError, showSuccess }),
 }));
 
 const list = vi.fn();
@@ -18,6 +21,17 @@ vi.mock('../../../src/services/invites.service', () => ({
     list: (...a: unknown[]) => list(...a),
     listMembers: (...a: unknown[]) => listMembers(...a),
     create: (...a: unknown[]) => create(...a),
+  },
+}));
+
+const listMember = vi.fn();
+const endMember = vi.fn();
+const endAllMember = vi.fn();
+vi.mock('../../../src/services/sessions.service', () => ({
+  SessionsService: {
+    listMember: (...a: unknown[]) => listMember(...a),
+    endMember: (...a: unknown[]) => endMember(...a),
+    endAllMember: (...a: unknown[]) => endAllMember(...a),
   },
 }));
 
@@ -34,6 +48,10 @@ const invite = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  listMember.mockResolvedValue([]);
+  endMember.mockResolvedValue(undefined);
+  endAllMember.mockResolvedValue(2);
   authUser = { company_id: 'c1', role: 'Owner' };
   listMembers.mockResolvedValue({ success: true, data: { items: [member], total: 1, page: 1, pageSize: 10 } });
   list.mockResolvedValue({ success: true, data: { items: [invite], total: 1, page: 1, pageSize: 10 } });
@@ -64,5 +82,64 @@ describe('TeamPage', () => {
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith('c1', { email: 'x@co.com', role: 'Member' }),
     );
+  });
+
+  describe('member sessions', () => {
+    const sess = (id: string, device: string) => ({
+      id, device, browser: null, os: null, location: 'Berlin', ipAddress: null,
+      client: 'web' as const, createdAt: '2026-07-01T00:00:00Z',
+      lastActiveAt: '2026-07-01T00:00:00Z', current: false,
+    });
+
+    const renderPage = () => render(<MemoryRouter><TeamPage /></MemoryRouter>);
+
+    test('manager sees View sessions and Sign out everywhere; Member does not', async () => {
+      renderPage();
+      await screen.findByText('Bob Jones');
+      await userEvent.click(screen.getByRole('button', { name: /actions|more|menu/i }));
+      expect(await screen.findByRole('menuitem', { name: 'View sessions' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Sign out everywhere' })).toBeInTheDocument();
+    });
+
+    test('System Admin does not see the session actions (the API only allows Owner/Admin)', async () => {
+      authUser = { company_id: 'c1', role: 'System Admin' };
+      renderPage();
+      await screen.findByText('Bob Jones');
+      const actions = screen.queryByRole('button', { name: /actions|more|menu/i });
+      if (actions) await userEvent.click(actions);
+      expect(screen.queryByRole('menuitem', { name: 'View sessions' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Sign out everywhere' })).not.toBeInTheDocument();
+    });
+
+    test('Member does not see the session actions', async () => {
+      authUser = { company_id: 'c1', role: 'Member' };
+      renderPage();
+      expect(screen.queryByText('View sessions')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sign out everywhere')).not.toBeInTheDocument();
+    });
+
+    test('Sign out everywhere confirms, calls endAllMember, shows "Signed out of N sessions"', async () => {
+      renderPage();
+      await screen.findByText('Bob Jones');
+      await userEvent.click(screen.getByRole('button', { name: /actions|more|menu/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Sign out everywhere' }));
+      expect(await screen.findByText('Sign out everywhere?')).toBeInTheDocument();
+      expect(screen.getByText(/Bob Jones will be signed out of every device/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Sign out everywhere' }));
+      await waitFor(() => expect(endAllMember).toHaveBeenCalledWith('m1'));
+      expect(showSuccess).toHaveBeenCalledWith('Signed out of 2 sessions');
+    });
+
+    test("dialog lists the member's sessions and Sign out ends one", async () => {
+      listMember.mockResolvedValue([sess('s1', 'Chrome on Mac')]);
+      renderPage();
+      await screen.findByText('Bob Jones');
+      await userEvent.click(screen.getByRole('button', { name: /actions|more|menu/i }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'View sessions' }));
+      expect(await screen.findByText("Bob Jones's sessions")).toBeInTheDocument();
+      expect(await screen.findByText('Chrome on Mac')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Sign out Chrome on Mac' }));
+      await waitFor(() => expect(endMember).toHaveBeenCalledWith('m1', 's1'));
+    });
   });
 });

@@ -28,14 +28,26 @@ import { AuthCard } from '../common/AuthCard';
 import { FormField } from '../common/FormField';
 import { ActionButton } from '../common/ActionButton';
 import { GoogleAuthButton } from '../Auth/GoogleAuthButton';
+import { takeSignOutReason } from '../../services/sessions.service';
 import { MfaChallengeStep } from '../Mfa/MfaChallengeStep';
 import { MfaEnrolStep } from '../Mfa/MfaEnrolStep';
 import type { MfaChallenge } from '../../types/mfa.types';
 import { TOKENS } from '../../theme';
 
+const SIGN_OUT_MESSAGES: Record<string, string> = {
+  SESSION_IDLE: 'You were signed out after a period of inactivity.',
+  SESSION_EXPIRED: 'Your session reached its maximum length. Please sign in again.',
+  SESSION_ENDED: 'Your session was ended. Please sign in again.',
+};
+
 export default function Login() {
   const { login, completeMfa, completeMfaEnrolment, finishMfaEnrolment } = useAuth();
   const navigate = useNavigate();
+  // Read once (and clear) so the notice does not come back on a later visit.
+  const [signOutNotice] = useState<string | null>(() => {
+    const reason = takeSignOutReason();
+    return reason ? SIGN_OUT_MESSAGES[reason] ?? null : null;
+  });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -174,6 +186,12 @@ export default function Login() {
           Sign in and get back to your interviews.
         </Box>
       </Box>
+
+      {signOutNotice && (
+        <Alert severity="info" sx={{ mb: 1.75, borderRadius: '10px', py: 0.5 }}>
+          {signOutNotice}
+        </Alert>
+      )}
 
       {(error || emailError) && (
         <Alert severity="error" sx={{ mb: 1.75, borderRadius: '10px', py: 0.5 }}>

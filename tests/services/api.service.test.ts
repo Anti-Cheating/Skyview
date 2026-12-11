@@ -145,3 +145,63 @@ describe('token auto-refresh timer', () => {
     expect(() => { startTokenAutoRefresh(); stopTokenAutoRefresh(); }).not.toThrow();
   });
 });
+
+describe('session handling', () => {
+  const sessionBody = (code: string) => ({ error: 'Session ended. Please sign in again.', code });
+
+  test('apiRequest with background sends X-Trueyy-Background: 1', async () => {
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'tok');
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(200, { data: {} })));
+    await ApiService.get('/poll', { background: true });
+    const [, init] = fetchMock.mock.calls[0];
+    expect((init.headers as Record<string, string>)['X-Trueyy-Background']).toBe('1');
+    expect('background' in init).toBe(false);
+    await ApiService.get('/normal');
+    expect((fetchMock.mock.calls[1][1].headers as Record<string, string>)['X-Trueyy-Background']).toBeUndefined();
+  });
+
+  test('401 SESSION_IDLE → no refresh call, reason stored, logout called', async () => {
+    sessionStorage.clear();
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'tok');
+    localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, 'ref');
+    const onLogout = vi.fn();
+    window.addEventListener('auth:logout', onLogout);
+    fetchMock.mockResolvedValue(jsonResponse(401, sessionBody('SESSION_IDLE')));
+    await expect(ApiService.get('/thing')).rejects.toMatchObject({ status: 401 });
+    window.removeEventListener('auth:logout', onLogout);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem('trueyy_signout_reason')).toBe('SESSION_IDLE');
+    expect(onLogout).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)).toBeNull();
+  });
+
+  test('a SESSION_ENDED 401 storm from 3 parallel requests logs out once', async () => {
+    sessionStorage.clear();
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'tok');
+    localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, 'ref');
+    const onLogout = vi.fn();
+    window.addEventListener('auth:logout', onLogout);
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(401, sessionBody('SESSION_ENDED'))));
+    const results = await Promise.allSettled([ApiService.get('/a'), ApiService.get('/b'), ApiService.get('/c')]);
+    window.removeEventListener('auth:logout', onLogout);
+    expect(results.every((r) => r.status === 'rejected')).toBe(true);
+    expect(onLogout).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(sessionStorage.getItem('trueyy_signout_reason')).toBe('SESSION_ENDED');
+  });
+
+  test('a coded refresh failure stores the reason; a later plain 401 does not clear it', async () => {
+    sessionStorage.clear();
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'tok');
+    localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, 'ref');
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(401, { error: 'expired' }))
+      .mockResolvedValueOnce(jsonResponse(401, sessionBody('SESSION_EXPIRED')));
+    await expect(ApiService.get('/thing')).rejects.toMatchObject({ status: 401 });
+    expect(sessionStorage.getItem('trueyy_signout_reason')).toBe('SESSION_EXPIRED');
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue(jsonResponse(401, { error: 'Invalid or expired refresh token' }));
+    await expect(ApiService.get('/thing')).rejects.toMatchObject({ status: 401 });
+    expect(sessionStorage.getItem('trueyy_signout_reason')).toBe('SESSION_EXPIRED');
+  });
+});

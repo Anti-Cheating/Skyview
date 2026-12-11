@@ -16,8 +16,14 @@ vi.mock('../../../src/contexts/SnackbarContext', () => ({
   useSnackbar: () => ({ showInfo, showError, showSuccess, showWarning: vi.fn(), showSnackbar: vi.fn() }),
 }));
 
+let authRole = 'Owner';
 vi.mock('../../../src/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'interviewer-1', role: 'Owner' } }),
+  useAuth: () => ({ user: { id: 'interviewer-1', role: authRole } }),
+}));
+
+const useActivityHeartbeat = vi.fn();
+vi.mock('../../../src/hooks/useActivityHeartbeat', () => ({
+  useActivityHeartbeat: (...a: unknown[]) => useActivityHeartbeat(...a),
 }));
 
 // useRiskSocket is swapped per test via this mutable object.
@@ -73,6 +79,7 @@ const interview = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  authRole = 'Owner';
   riskState = makeRiskData();
   helperState = { installed: false, checking: false, status: null, join: vi.fn(), leave: vi.fn(), refresh: vi.fn(), health: null };
   activate.mockResolvedValue({ success: true });
@@ -142,6 +149,20 @@ describe('MonitoringView', () => {
     await screen.findByRole('heading', { name: 'Frontend Engineer' });
     unmount();
     expect(deactivate).not.toHaveBeenCalled();
+  });
+});
+
+describe('MonitoringView — activity heartbeat', () => {
+  test('staff viewing a live interview count as always active', () => {
+    render(<MonitoringView />);
+    expect(useActivityHeartbeat).toHaveBeenCalledWith({ alwaysActive: true });
+  });
+
+  test('a non-staff viewer is not kept alive', () => {
+    authRole = 'Candidate';
+    render(<MonitoringView />);
+    expect(useActivityHeartbeat).toHaveBeenCalledWith({ alwaysActive: false });
+    expect(useActivityHeartbeat).not.toHaveBeenCalledWith({ alwaysActive: true });
   });
 });
 

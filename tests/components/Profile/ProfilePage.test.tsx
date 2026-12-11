@@ -19,6 +19,8 @@ vi.mock('../../../src/components/Profile/CompanyTab', () => ({
 vi.mock('../../../src/components/Settings/BrandingPage', () => ({ default: () => <div data-testid="branding" /> }));
 vi.mock('../../../src/components/Profile/TwoFactorCard', () => ({ default: () => <div data-testid="two-factor" /> }));
 vi.mock('../../../src/components/Profile/TwoFactorPolicyCard', () => ({ default: () => <div data-testid="team-security" /> }));
+vi.mock('../../../src/components/Profile/ActiveSessionsCard', () => ({ default: () => <div data-testid="active-sessions" /> }));
+vi.mock('../../../src/components/Profile/SessionPolicyCard', () => ({ default: () => <div data-testid="session-policy" /> }));
 
 import ProfilePage from '../../../src/components/Profile/ProfilePage';
 
