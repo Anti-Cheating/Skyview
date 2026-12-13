@@ -84,10 +84,13 @@ export class InterviewService {
     return { success: response.success, data: response.data, message: response.message };
   }
 
-  static async getById(sessionId: string): Promise<ApiResponse<InterviewSession>> {
+  static async getById(
+    sessionId: string,
+    opts?: { background?: boolean },
+  ): Promise<ApiResponse<InterviewSession>> {
     const response = await ApiService.get<InterviewSession>(
       `/interview-sessions/${sessionId}`,
-      undefined,
+      opts,
       'auth'
     );
     return { success: response.success, data: response.data, message: response.message };
@@ -172,7 +175,7 @@ export class InterviewService {
     const response = await ApiService.post<{ status?: string }>(
       `/interview-sessions/${sessionId}/heartbeat`,
       {},
-      undefined,
+      { background: true },
       'auth'
     );
     return { success: response.success, data: response.data, message: response.message };
@@ -192,10 +195,13 @@ export class InterviewService {
   }
 
   /** Fetch stored post-interview report from interview_analysis. */
-  static async getPostAnalysis(sessionId: string): Promise<ApiResponse<Record<string, unknown>>> {
+  static async getPostAnalysis(
+    sessionId: string,
+    opts?: { background?: boolean },
+  ): Promise<ApiResponse<Record<string, unknown>>> {
     const response = await ApiService.get<Record<string, unknown>>(
       `/interviews/${sessionId}/analysis`,
-      undefined,
+      opts,
       'auth'
     );
     return { success: response.success, data: response.data, message: response.message };

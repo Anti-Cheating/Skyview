@@ -85,4 +85,24 @@ describe('Login', () => {
       expect(mockNavigate).toHaveBeenCalledWith('/check-inbox?email=jane%40acme.com'),
     );
   });
+
+  test('Login shows the idle message once and clears it', () => {
+    sessionStorage.setItem('trueyy_signout_reason', 'SESSION_IDLE');
+    const first = render(<Login />);
+    expect(screen.getByText('You were signed out after a period of inactivity.')).toBeInTheDocument();
+    expect(sessionStorage.getItem('trueyy_signout_reason')).toBeNull();
+    first.unmount();
+    render(<Login />);
+    expect(screen.queryByText('You were signed out after a period of inactivity.')).not.toBeInTheDocument();
+  });
+
+  test('Login maps ended and expired reasons to their copy', () => {
+    sessionStorage.setItem('trueyy_signout_reason', 'SESSION_ENDED');
+    const a = render(<Login />);
+    expect(screen.getByText('Your session was ended. Please sign in again.')).toBeInTheDocument();
+    a.unmount();
+    sessionStorage.setItem('trueyy_signout_reason', 'SESSION_EXPIRED');
+    render(<Login />);
+    expect(screen.getByText('Your session reached its maximum length. Please sign in again.')).toBeInTheDocument();
+  });
 });
