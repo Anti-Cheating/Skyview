@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isHttpsUrl } from '../../utils/validation';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Box,
@@ -206,7 +207,7 @@ export default function CreateInterviewPage() {
     if (!startDateTime || !startDateTime.isValid()) return false;
     if (startDateTime.isBefore(dayjs())) return false;
     if (!meetingLink.trim()) return false;
-    try { new URL(meetingLink.trim()); } catch { return false; }
+    if (!isHttpsUrl(meetingLink)) return false;
     return true;
   })();
 
@@ -234,10 +235,8 @@ export default function CreateInterviewPage() {
     if (!meetingLink.trim()) {
       setError('Meeting link is required'); return;
     }
-    try {
-      new URL(meetingLink.trim());
-    } catch {
-      setError('Meeting link must be a valid URL'); return;
+    if (!isHttpsUrl(meetingLink)) {
+      setError('Meeting link must be an https:// URL'); return;
     }
 
     setLoading(true);

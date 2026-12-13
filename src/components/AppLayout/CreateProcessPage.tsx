@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isHttpsUrl } from '../../utils/validation';
 import { useNavigate } from 'react-router-dom';
 import { Box, Alert, MenuItem, Typography } from '@mui/material';
 import { Breadcrumb } from '../common/Breadcrumb';
@@ -80,7 +81,7 @@ export default function CreateProcessPage() {
     if (startDateTime.isBefore(dayjs())) return setError('Start time must be in the future');
     if (!meeting.googleAuto) {
       if (!meeting.link.trim()) return setError('Meeting link is required (or connect Google to auto-generate)');
-      try { new URL(meeting.link.trim()); } catch { return setError('Meeting link must be a valid URL'); }
+      if (!isHttpsUrl(meeting.link)) return setError('Meeting link must be an https:// URL');
     }
 
     setLoading(true);

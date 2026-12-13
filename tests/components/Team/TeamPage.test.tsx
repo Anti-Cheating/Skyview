@@ -37,6 +37,14 @@ vi.mock('../../../src/services/sessions.service', () => ({
 
 import TeamPage from '../../../src/components/Team/TeamPage';
 
+// These pages contain components that call useLocation()/useSearchParams(),
+// so they need a router in the tree. A MemoryRouter is the lightest way to
+// provide one without mocking react-router-dom wholesale — which would then
+// have to be kept in step with every hook the tree happens to use.
+const renderWithRouter: typeof render = ((ui, options) =>
+  render(<MemoryRouter>{ui}</MemoryRouter>, options)) as typeof render;
+
+
 const member = {
   id: 'm1', email: 'bob@co.com', first_name: 'Bob', last_name: 'Jones',
   avatar_url: null, role: 'Admin', joined_at: '2026-07-01T00:00:00Z',
@@ -60,19 +68,19 @@ beforeEach(() => {
 
 describe('TeamPage', () => {
   test('managers see the members table populated after fetch', async () => {
-    render(<TeamPage />);
+    renderWithRouter(<TeamPage />);
     expect(await screen.findByText('Bob Jones')).toBeInTheDocument();
     expect(screen.getByText('bob@co.com')).toBeInTheDocument();
   });
 
   test('non-managers are blocked', () => {
     authUser = { company_id: 'c1', role: 'Member' };
-    render(<TeamPage />);
+    renderWithRouter(<TeamPage />);
     expect(screen.getByText(/Only Owners and Admins can manage the team/)).toBeInTheDocument();
   });
 
   test('invite dialog: open → fill email → submit calls the service', async () => {
-    render(<TeamPage />);
+    renderWithRouter(<TeamPage />);
     await screen.findByText('Bob Jones');
 
     await userEvent.click(screen.getByRole('button', { name: /invite teammate/i }));

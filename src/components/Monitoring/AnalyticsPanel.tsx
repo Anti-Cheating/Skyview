@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback, useLayoutEffect } from 'react';
+import { isSafeWebUrl } from '../../utils/validation';
 import {
   Box,
   Typography,
@@ -1007,7 +1008,7 @@ export default function AnalyticsPanel({
         </Box>
         {(onToggleTranscription || onToggleAnalysis) && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flexWrap: 'wrap' }}>
-            {interview?.provider_metadata?.join_url && (
+            {isSafeWebUrl(interview?.provider_metadata?.join_url) && (
               <Button
                 variant="outlined"
                 size="small"

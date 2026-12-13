@@ -9,6 +9,7 @@
  */
 
 import { ENV } from '../config/env';
+import { STORAGE_KEYS } from '../config/constants';
 
 const HELPER_BASE = 'http://127.0.0.1:48123';
 
@@ -40,7 +41,9 @@ export function detectHelperPlatform(): HelperPlatform {
 export interface HelperHealth {
   ok: boolean;
   version?: string;
-  running_session?: string | null;
+  /** True while a session is attached. The daemon used to return the live
+   *  session UUID here, readable by any caller; it moved behind /status. */
+  running?: boolean;
   /** Self-updater state: idle | checking | downloading | verifying | swapped | error:<reason> */
   update_state?: string;
 }
@@ -73,6 +76,85 @@ export interface HelperStatus {
   camera_ok?: boolean;
   mic_active: boolean;
   connected: boolean;
+}
+
+/**
+ * A session-scoped token for the helper (S-4).
+ *
+ * Skyview used to pass the signed-in user's own ACCESS TOKEN to the daemon —
+ * the credential that can call every Cortex API as that person. Anything that
+ * got it from the helper, or from a process squatting 127.0.0.1:48123 while
+ * the daemon was down, could act as the user everywhere.
+ *
+ * Cortex now mints a token with aud "helper", bound to one session id, and
+ * expiring with the round. Stolen, it reaches that session's ingest routes
+ * and nothing else.
+ */
+export async function getHelperToken(sessionId: string): Promise<string | null> {
+  const accessToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+  if (!accessToken) return null;
+  try {
+    const resp = await fetch(`${API_BASE}/interview-sessions/${sessionId}/helper-token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    if (!resp.ok) return null;
+    const body = (await resp.json()) as { data?: { token?: string } };
+    return body.data?.token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Is the thing answering on 127.0.0.1:48123 actually our daemon? (S-4)
+ *
+ * Skyview posts the session token to a local port and has no way to know who
+ * picked up. The daemon publishes a fingerprint — sha256(secret) truncated —
+ * on /health, and Cortex recorded the same fingerprint when the daemon
+ * registered. If they match, the responder holds a secret only our installer
+ * wrote.
+ *
+ * What this catches: another user's process on a shared machine, and
+ * anything that grabbed the port without the 0600 secret file.
+ *
+ * What it does NOT catch, stated plainly so nobody reads more into a green
+ * tick than is there: malware running AS the candidate, which can read the
+ * secret file and produce the right fingerprint. The protection that holds
+ * against that is server-side — authenticated ingest and a session-scoped
+ * token — not this check.
+ *
+ * Returns 'ok' | 'mismatch' | 'unknown' (not registered yet, or either side
+ * unreachable). Only 'mismatch' is a positive signal of something wrong.
+ */
+export async function verifyHelperIdentity(): Promise<'ok' | 'mismatch' | 'unknown'> {
+  const accessToken = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
+  if (!accessToken) return 'unknown';
+
+  let daemonFingerprint: string | undefined;
+  try {
+    const resp = await fetch(`${HELPER_BASE}/health`, { method: 'GET' });
+    if (!resp.ok) return 'unknown';
+    daemonFingerprint = ((await resp.json()) as { fingerprint?: string }).fingerprint;
+  } catch {
+    return 'unknown';
+  }
+  if (!daemonFingerprint) return 'unknown';   // older daemon, pre-registration
+
+  try {
+    const resp = await fetch(`${API_BASE}/helper/install`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!resp.ok) return 'unknown';
+    const d = (await resp.json()) as { data?: { installed?: boolean; secret_fingerprint?: string } };
+    if (!d.data?.installed || !d.data.secret_fingerprint) return 'unknown';
+    return d.data.secret_fingerprint === daemonFingerprint ? 'ok' : 'mismatch';
+  } catch {
+    return 'unknown';
+  }
 }
 
 export interface JoinSessionPayload {
@@ -266,6 +348,29 @@ export async function getHelperPermissions(): Promise<{
  * JWT mid-session. Safe to call when no session is active — the daemon
  * returns 400 and we silently swallow it.
  */
+/**
+ * Re-mint and push a helper token after an access-token refresh (S-4).
+ *
+ * The old flow pushed the freshly refreshed ACCOUNT token straight into the
+ * daemon, which would have quietly undone the scoping: the helper would be
+ * back to holding a credential good for every Cortex API. Ask the daemon
+ * which session it is running, mint a token for exactly that, and push it.
+ *
+ * Fire-and-forget by design — the daemon may not be running at all.
+ */
+export async function refreshHelperToken(): Promise<boolean> {
+  try {
+    const status = await getHelperStatus();
+    const sessionId = status?.session_id;
+    if (!sessionId) return false;        // no active session, nothing to refresh
+    const token = await getHelperToken(sessionId);
+    if (!token) return false;
+    return await pushHelperToken(token);
+  } catch {
+    return false;
+  }
+}
+
 export async function pushHelperToken(token: string): Promise<boolean> {
   try {
     const resp = await fetch(`${HELPER_BASE}/session/token`, {
