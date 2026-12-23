@@ -10,8 +10,11 @@
  * These tests pin the property rather than the wording: whatever the active
  * consent text says, the candidate sees it.
  */
+import { createRef } from 'react';
 import { describe, test, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expectNoAxeViolations } from '../../a11y';
 import ConsentScreen, { parseConsentBody } from '../../../src/components/Consent/ConsentScreen';
 
 // The live v1.2 text, as stored by 20261213130000_consent_text_diagnostics.
@@ -112,5 +115,32 @@ describe('ConsentScreen', () => {
   test('still renders with no company name', () => {
     render(<ConsentScreen {...props} companyName={null} />);
     expect(screen.getByText(/This interview uses Trueyy integrity monitoring\./)).toBeInTheDocument();
+  });
+
+  test('Agree and Decline fire their callbacks', async () => {
+    const onAgree = vi.fn();
+    const onDecline = vi.fn();
+    render(<ConsentScreen {...props} onAgree={onAgree} onDecline={onDecline} />);
+    await userEvent.click(screen.getByRole('button', { name: /agree & continue/i }));
+    await userEvent.click(screen.getByRole('button', { name: /decline/i }));
+    expect(onAgree).toHaveBeenCalledOnce();
+    expect(onDecline).toHaveBeenCalledOnce();
+  });
+
+  test('buttons are disabled while busy', () => {
+    render(<ConsentScreen {...props} busy />);
+    expect(screen.getByRole('button', { name: /decline/i })).toBeDisabled();
+  });
+
+  test('has no axe violations', async () => {
+    const { container } = render(<ConsentScreen {...props} />);
+    await expectNoAxeViolations(container);
+  });
+
+  test('exposes its heading as a focus target for step changes', () => {
+    const ref = createRef<HTMLHeadingElement>();
+    render(<ConsentScreen {...props} headingRef={ref} />);
+    ref.current?.focus();
+    expect(screen.getByRole('heading', { level: 2, name: /review & agree to monitoring/i })).toHaveFocus();
   });
 });

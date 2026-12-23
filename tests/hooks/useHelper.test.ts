@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 // Stub only the I/O (network) functions; keep the REAL detectHelperPlatform /
 // fetchHelperManifest routing / isHelperOutdated / getLatestHelperVersion so
@@ -100,5 +100,44 @@ describe('useHelper', () => {
     await waitFor(() => expect(result.current.installed).toBe(true));
     expect(fetchHelperManifest).not.toHaveBeenCalled();
     expect(result.current.outdated).toBe(false);
+  });
+
+  test('flags unresponsive after 3 missed polls in a row, and clears on recovery', async () => {
+    const up = { screen_recording_ok: true, microphone_ok: true, keyboard_ok: true, mic_active: true };
+    checkHelperHealth.mockResolvedValue({ ok: true });
+    getHelperStatus.mockResolvedValue(up);
+    getHelperPermissions.mockResolvedValue(null);
+    // Long interval: polls are driven by refresh() so the count is exact.
+    const { result } = renderHook(() => useHelper(600_000));
+    await waitFor(() => expect(result.current.installed).toBe(true));
+    const poll = () => act(() => result.current.refresh());
+
+    checkHelperHealth.mockResolvedValue(null);
+    await poll();
+    await poll();
+    expect(result.current.unresponsive).toBe(false);
+
+    // One good poll resets the count.
+    checkHelperHealth.mockResolvedValue({ ok: true });
+    await poll();
+    // /health up but /status failing counts as a miss too.
+    getHelperStatus.mockResolvedValue(null);
+    await poll();
+    await poll();
+    expect(result.current.unresponsive).toBe(false);
+    await poll();
+    expect(result.current.unresponsive).toBe(true);
+
+    getHelperStatus.mockResolvedValue(up);
+    await poll();
+    expect(result.current.unresponsive).toBe(false);
+  });
+
+  test('a Helper that was never seen is not "unresponsive"', async () => {
+    checkHelperHealth.mockResolvedValue(null);
+    const { result } = renderHook(() => useHelper(600_000));
+    await waitFor(() => expect(result.current.checking).toBe(false));
+    for (let i = 0; i < 4; i++) await act(() => result.current.refresh());
+    expect(result.current.unresponsive).toBe(false);
   });
 });

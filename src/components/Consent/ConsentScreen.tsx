@@ -23,6 +23,8 @@ interface Props {
   onAgree: () => void;
   onDecline: () => void;
   busy?: boolean;
+  /** Focus target for step changes. */
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
 
 const BRAND = TOKENS.brand;
@@ -119,7 +121,7 @@ function iconFor(text: string): ReactNode {
  *  Renders structured, branded content (recorded-item tiles + assurances).
  *  The `body` prop remains the source of truth for what's stored as
  *  evidence; this is the human-friendly presentation of the same terms. */
-export default function ConsentScreen({ body, companyName, onAgree, onDecline, busy }: Props) {
+export default function ConsentScreen({ body, companyName, onAgree, onDecline, busy, headingRef }: Props) {
   const { intro, sections, assurances } = parseConsentBody(body);
 
   return (
@@ -137,7 +139,7 @@ export default function ConsentScreen({ body, companyName, onAgree, onDecline, b
           <ShieldIcon sx={{ fontSize: 20 }} />
         </Box>
         <Box>
-          <CardTitle component="h2" sx={{ m: 0, fontWeight: 700, color: TOKENS.textPrimary }}>
+          <CardTitle component="h2" ref={headingRef} tabIndex={-1} sx={{ m: 0, fontWeight: 700, color: TOKENS.textPrimary }}>
             Review &amp; agree to monitoring
           </CardTitle>
           <Caption sx={{ color: TOKENS.textSecondary }}>Required before this interview can start</Caption>
@@ -171,7 +173,7 @@ export default function ConsentScreen({ body, companyName, onAgree, onDecline, b
                     bgcolor: BRAND_BG, color: BRAND,
                     display: 'flex', alignItems: 'center', justifyContent: 'center', '& svg': { fontSize: 18 },
                   }}>
-                    {iconFor(item)}
+                    <Box component="span" aria-hidden sx={{ display: 'flex' }}>{iconFor(item)}</Box>
                   </Box>
                   <Box sx={{ minWidth: 0 }}>
                     <Secondary sx={{ fontWeight: 600, color: TOKENS.textPrimary, fontSize: '0.85rem' }}>

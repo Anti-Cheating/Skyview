@@ -12,6 +12,7 @@ vi.mock('../../../src/services/helperBridge', () => ({
       : `https://downloads.trueyy.com/helper-${p}`,
 }));
 
+import { TOKENS } from '../../../src/theme';
 import HelperDownloadCard from '../../../src/components/Monitoring/HelperDownloadCard';
 
 beforeEach(() => {
@@ -60,5 +61,11 @@ describe('HelperDownloadCard', () => {
   test('no onRetry → no retry button', () => {
     render(<HelperDownloadCard />);
     expect(screen.queryByRole('button', { name: /retry detection/i })).not.toBeInTheDocument();
+  });
+
+  test('the retry hint uses AA-contrast secondary text, not muted', () => {
+    render(<HelperDownloadCard onRetry={() => {}} />);
+    const hint = screen.getByText(/already installed it\? click/i);
+    expect(hint).toHaveStyle({ color: TOKENS.textSecondary });
   });
 });
