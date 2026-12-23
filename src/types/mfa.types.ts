@@ -15,6 +15,13 @@ export interface MfaChallenge {
   challengeToken: string;
   /** Seconds until the challenge expires. */
   expiresIn: number;
+  /** The user has at least one passkey, so the second step can use one. */
+  passkeyAvailable?: boolean;
+  /**
+   * The user has the authenticator app. False for a passkey-only user, whose
+   * code field can then only take a recovery code. Absent means true.
+   */
+  totpAvailable?: boolean;
 }
 
 export interface Session {
@@ -35,6 +42,7 @@ export function isMfaChallenge(outcome: LoginOutcome): outcome is MfaChallenge {
 
 export interface MfaStatus {
   enrolled: boolean;
+  passkeyCount: number;
   companyRequires: boolean;
   recoveryCodesRemaining: number;
   recoveryCodesLow: boolean;
@@ -47,7 +55,8 @@ export interface EnrolmentOffer {
 }
 
 /** How a staff member is covered, for the Owner's gap-detection view. */
-export type MfaCoverage = 'totp' | 'google' | 'none';
+/** Precedence when several apply: totp > passkey > google > none. */
+export type MfaCoverage = 'totp' | 'passkey' | 'google' | 'none';
 
 export interface CompanyMfaUser {
   id: string;

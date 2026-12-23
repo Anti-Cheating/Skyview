@@ -13,6 +13,12 @@ describe('coverageStyle', () => {
     expect(coverageStyle('totp', true).label).toBe('Authenticator');
   });
 
+  test('a passkey reads "Passkey" in the protected style, whatever the policy', () => {
+    expect(coverageStyle('passkey', false).label).toBe('Passkey');
+    expect(coverageStyle('passkey', true).label).toBe('Passkey');
+    expect(coverageStyle('passkey', false).fg).toBe(coverageStyle('totp', false).fg);
+  });
+
   test('Google reads the same whatever the policy', () => {
     expect(coverageStyle('google', false).label).toBe('Google');
     expect(coverageStyle('google', true).label).toBe('Google');

@@ -4,8 +4,13 @@ import type { ApiResponse, ApiError } from '../types/api.types';
 import { refreshHelperToken } from './helperBridge';
 import { setSignOutReason } from './signOutReason';
 
-/** `background` marks polling/timer calls so they do not count as user activity. */
-export type ApiRequestOptions = RequestInit & { background?: boolean };
+/**
+ * `background` marks polling/timer calls so they do not count as user activity.
+ * `skipAuthRecovery` hands a plain 401 straight back to the caller, with no
+ * refresh-and-retry and no sign-out, for calls where a 401 means "that check
+ * failed" rather than "your session is gone" (a passkey re-check).
+ */
+export type ApiRequestOptions = RequestInit & { background?: boolean; skipAuthRecovery?: boolean };
 
 const BACKGROUND_HEADER = 'X-Trueyy-Background';
 
@@ -142,7 +147,7 @@ async function apiRequest<T = any>(
   baseUrl: ApiBaseUrl = 'auth',
   _retried = false,
 ): Promise<ApiResponse<T>> {
-  const { background, ...options } = rawOptions;
+  const { background, skipAuthRecovery, ...options } = rawOptions;
   const base = getBaseUrl(baseUrl);
   const url = endpoint.startsWith('http') ? endpoint : `${base}${endpoint}`;
   const token = getAccessToken();
@@ -174,6 +179,9 @@ async function apiRequest<T = any>(
         setSignOutReason(data.code);
         endSessionLocally();
         throw { message: ERROR_MESSAGES.UNAUTHORIZED, status: 401, data } as ApiError;
+      }
+      if (skipAuthRecovery) {
+        throw { message: data?.error || ERROR_MESSAGES.UNAUTHORIZED, status: 401, data } as ApiError;
       }
       // First 401: try a single refresh-and-retry. Don't refresh on the
       // /auth/refresh endpoint itself or we'd loop forever.

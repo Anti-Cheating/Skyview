@@ -16,6 +16,7 @@ export interface CodeFieldProps {
   disabled?: boolean;
   autoFocus?: boolean;
   label?: string;
+  placeholder?: string;
   helperText?: string;
   error?: boolean;
   onEnter?: () => void;
@@ -30,6 +31,7 @@ export function CodeField({
   disabled = false,
   autoFocus = false,
   label = 'Authentication code',
+  placeholder = '123456',
   helperText,
   error = false,
   onEnter,
@@ -43,7 +45,7 @@ export function CodeField({
       label={label}
       error={error}
       helperText={helperText}
-      placeholder="123456"
+      placeholder={placeholder}
       // Lets a password manager or the iOS SMS-style suggestion fill it.
       autoComplete="one-time-code"
       inputProps={{

@@ -12,6 +12,8 @@ const AuthServiceMock = vi.hoisted(() => ({
   googleLogin: vi.fn(),
   completeOnboarding: vi.fn(),
   logout: vi.fn(),
+  storeSession: vi.fn(),
+  passkeySignIn: vi.fn(),
 }));
 vi.mock('../../src/services/auth.service', () => ({ AuthService: AuthServiceMock }));
 vi.mock('../../src/services/api.service', () => ({
@@ -20,6 +22,16 @@ vi.mock('../../src/services/api.service', () => ({
 }));
 
 import { AuthProvider, useAuth } from '../../src/contexts/AuthContext';
+
+function PasskeyConsumer() {
+  const { user, loginWithPasskey } = useAuth();
+  return (
+    <div>
+      <span data-testid="email">{user?.email ?? 'none'}</span>
+      <button onClick={() => loginWithPasskey('f1', { id: 'cred' } as never)}>passkey</button>
+    </div>
+  );
+}
 
 function Consumer() {
   const { user, isAuthenticated, isLoading, login, logout } = useAuth();
@@ -108,5 +120,19 @@ describe('AuthContext', () => {
       return null;
     }
     expect(() => render(<Lone />)).toThrow(/must be used within an AuthProvider/);
+  });
+
+  test('loginWithPasskey() stores the session and sets the user, like a code sign-in', async () => {
+    AuthServiceMock.isAuthenticated.mockReturnValue(false);
+    render(<AuthProvider><PasskeyConsumer /></AuthProvider>);
+    const session = { user: { id: 'u1', email: 'pk@x.com' }, accessToken: 'a', refreshToken: 'r' };
+    AuthServiceMock.passkeySignIn.mockResolvedValue(session);
+    AuthServiceMock.getCurrentUserDetails.mockResolvedValue({ id: 'u1', email: 'pk@x.com' });
+
+    await userEvent.click(screen.getByText('passkey'));
+
+    await waitFor(() => expect(screen.getByTestId('email')).toHaveTextContent('pk@x.com'));
+    expect(AuthServiceMock.passkeySignIn).toHaveBeenCalledWith('f1', { id: 'cred' });
+    expect(AuthServiceMock.storeSession).toHaveBeenCalledWith(session);
   });
 });

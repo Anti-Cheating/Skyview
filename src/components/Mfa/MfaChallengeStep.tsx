@@ -11,19 +11,33 @@ import { Box, Alert, Typography, Link, Stack } from '@mui/material';
 import { ActionButton } from '../common/ActionButton';
 import { CodeField } from './CodeField';
 import type { ApiError } from '../../types/api.types';
+import { isPasskeyCancel, PASSKEY_SIGNIN_FAILED } from '../../utils/webauthn';
 
 export interface MfaChallengeStepProps {
   /** Seconds the challenge is valid for, from the login response. */
   expiresIn: number;
   onSubmit: (code: string) => Promise<void>;
   onStartOver: () => void;
+  /** The account has a passkey: offer it as a way through this step. */
+  passkeyAvailable?: boolean;
+  /**
+   * The account has the authenticator app. False means passkey-only, so the
+   * code field can only take a recovery code. Defaults to true.
+   */
+  totpAvailable?: boolean;
+  /** Runs the passkey prompt and finishes sign-in. */
+  onPasskey?: () => Promise<void>;
 }
 
 export function MfaChallengeStep({
   expiresIn,
   onSubmit,
   onStartOver,
+  passkeyAvailable = false,
+  totpAvailable = true,
+  onPasskey,
 }: MfaChallengeStepProps) {
+  const offerPasskey = passkeyAvailable && !!onPasskey;
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [attemptsLeft, setAttemptsLeft] = useState<number | null>(null);
@@ -71,6 +85,21 @@ export function MfaChallengeStep({
     }
   };
 
+  const usePasskey = async () => {
+    if (!onPasskey || loading || expired) return;
+    setError('');
+    setAttemptsLeft(null);
+    setLoading(true);
+    try {
+      await onPasskey();
+    } catch (err) {
+      // Dismissing the browser prompt is a choice, not a failure.
+      if (!isPasskeyCancel(err)) setError(PASSKEY_SIGNIN_FAILED);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const mins = Math.floor(secondsLeft / 60);
   const secs = String(secondsLeft % 60).padStart(2, '0');
 
@@ -80,8 +109,9 @@ export function MfaChallengeStep({
         Two-factor authentication
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-        Open your authenticator app and enter the current 6-digit code. You can
-        also use one of your recovery codes.
+        {totpAvailable
+          ? 'Open your authenticator app and enter the current 6-digit code. You can also use one of your recovery codes.'
+          : 'Use your passkey to finish signing in, or enter one of your recovery codes.'}
       </Typography>
 
       {error && (
@@ -104,6 +134,8 @@ export function MfaChallengeStep({
           autoFocus
           error={!!error}
           onEnter={submit}
+          label={totpAvailable ? undefined : 'Recovery code'}
+          placeholder={totpAvailable ? undefined : 'XXXXX-XXXXX'}
           helperText={
             expired
               ? 'This sign-in attempt has expired.'
@@ -119,6 +151,17 @@ export function MfaChallengeStep({
         >
           Verify
         </ActionButton>
+
+        {offerPasskey && (
+          <ActionButton
+            variant="secondary"
+            fullWidth
+            onClick={usePasskey}
+            disabled={loading || expired}
+          >
+            {totpAvailable ? 'Use your passkey instead' : 'Use your passkey'}
+          </ActionButton>
+        )}
 
         <Typography variant="body2" align="center" color="text.secondary">
           <Link component="button" type="button" onClick={onStartOver} underline="hover">
