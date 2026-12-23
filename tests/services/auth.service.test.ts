@@ -54,6 +54,22 @@ describe('AuthService.signup', () => {
 });
 
 describe('AuthService.logout', () => {
+  test('sends the stored refresh token so the server can revoke it', async () => {
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'acc');
+    localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, 'ref');
+    post.mockResolvedValue({ success: true });
+    await AuthService.logout();
+    expect(post).toHaveBeenCalledWith('/auth/logout', { refreshToken: 'ref' });
+    expect(localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN)).toBeNull();
+  });
+
+  test('sends no body when there is no refresh token', async () => {
+    localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'acc');
+    post.mockResolvedValue({ success: true });
+    await AuthService.logout();
+    expect(post).toHaveBeenCalledWith('/auth/logout', {});
+  });
+
   test('clears auth data and emits auth:logout even if the API call fails', async () => {
     localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'acc');
     post.mockRejectedValue(new Error('network'));

@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback, useLayoutEffect } from 'react';
+import { isSafeWebUrl } from '../../utils/validation';
 import {
   Box,
   Typography,
@@ -43,6 +44,7 @@ import type { WindowResult, Correlation, EvidenceCitation, UseRiskSocketReturn, 
 // CortexService import removed — capture button disabled (interviewer has no local Sentinel)
 import PulseAlertBanner from './PulseAlertBanner';
 import { ResponsiveContainer, LineChart, Line, Tooltip as RechartsTooltip, ReferenceArea, YAxis } from 'recharts';
+import { useTabParam } from '../../hooks/useTabParam';
 
 interface AnalyticsPanelProps {
   interview?: any;
@@ -974,7 +976,7 @@ export default function AnalyticsPanel({
   const openScreenshotViewer = (urls: string[], startIndex: number) => {
     setLightbox({ urls, index: startIndex });
   };
-  const [activeTab, setActiveTab] = useState(0);
+  const [activeTab, setActiveTab] = useTabParam<number>('panel', 0);
 
   // Group consecutive windows by risk level (in chronological order)
   const windowGroups = useMemo(() => buildWindowGroups(results), [results]);
@@ -1006,7 +1008,7 @@ export default function AnalyticsPanel({
         </Box>
         {(onToggleTranscription || onToggleAnalysis) && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flexWrap: 'wrap' }}>
-            {interview?.provider_metadata?.join_url && (
+            {isSafeWebUrl(interview?.provider_metadata?.join_url) && (
               <Button
                 variant="outlined"
                 size="small"

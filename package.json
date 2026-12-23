@@ -28,7 +28,7 @@
     "react-icons": "^5.7.0",
     "react-router-dom": "^7.1.5",
     "recharts": "^3.8.1",
-    "socket.io-client": "^4.8.3"
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
@@ -44,5 +44,8 @@
     "vite": "^7.2.2",
     "vitest": "^3.2.6",
     "vitest-axe": "0.1.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0"
   }
 }

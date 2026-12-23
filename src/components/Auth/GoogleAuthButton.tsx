@@ -21,6 +21,7 @@ import { Box, Alert } from '@mui/material';
 import { ActionButton } from '../common/ActionButton';
 import { useAuth } from '../../contexts/AuthContext';
 import { TOKENS } from '../../theme';
+import type { MfaChallenge } from '../../types/mfa.types';
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '';
 
@@ -28,6 +29,12 @@ interface GoogleAuthButtonProps {
   /** Visual cue only — the same backend endpoint handles signin and signup. */
   mode: 'signin' | 'signup';
   onError?: (msg: string) => void;
+  /**
+   * Raised when the Google user has their own TOTP enrolled and still has to
+   * produce a code. The parent screen owns the challenge UI; this button only
+   * reports it, so there is one place that renders the code step.
+   */
+  onMfaChallenge?: (challenge: MfaChallenge) => void;
 }
 
 // Inline G-logo SVG so we don't pull a separate icon dep just for one use.
@@ -54,7 +61,7 @@ function GoogleIcon() {
   );
 }
 
-export function GoogleAuthButton({ mode, onError }: GoogleAuthButtonProps) {
+export function GoogleAuthButton({ mode, onError, onMfaChallenge }: GoogleAuthButtonProps) {
   const { googleLogin } = useAuth();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
@@ -81,7 +88,22 @@ export function GoogleAuthButton({ mode, onError }: GoogleAuthButtonProps) {
       setSubmitting(true);
       setLocalError('');
       try {
-        const { requiresOnboarding } = await googleLogin(accessToken);
+        const { requiresOnboarding, mfa } = await googleLogin(accessToken);
+        if (mfa) {
+          // This user enrolled their own TOTP, so Google is not enough.
+          if (onMfaChallenge) {
+            onMfaChallenge(mfa);
+            return;
+          }
+          // No handler: this is the signup page, where an existing account
+          // with two-factor has nowhere to enter a code. Silently doing
+          // nothing left the button looking broken, so send them to sign in.
+          reportError(
+            'This account uses two-factor authentication. Please sign in instead.',
+          );
+          navigate('/login', { replace: true });
+          return;
+        }
         if (requiresOnboarding) {
           navigate('/onboarding/workspace', { replace: true });
         }

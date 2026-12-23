@@ -17,6 +17,15 @@ export const AdminService = {
   listCompanies: (q: Record<string, unknown> = {}) => ApiService.get(`/admin/companies${qs(q)}`),
   getCompany: (id: string) => ApiService.get(`/admin/companies/${id}`),
   companyUsers: (id: string) => ApiService.get(`/admin/companies/${id}/users`),
+  /**
+   * Break-glass two-factor reset. Only for the case nobody inside the company
+   * can fix: the locked-out person is the sole Owner. `confirmEmail` must match
+   * the target, guarding against resetting the wrong row in the table.
+   */
+  resetUserMfa: (companyId: string, userId: string, confirmEmail: string) =>
+    ApiService.post(`/admin/companies/${companyId}/users/${userId}/reset-mfa`, {
+      confirm_email: confirmEmail,
+    }),
   companyInvites: (id: string) => ApiService.get(`/admin/companies/${id}/invites`),
   companyApiTokens: (id: string) => ApiService.get(`/admin/companies/${id}/api-tokens`),
   companyBilling: (id: string) => ApiService.get(`/admin/companies/${id}/billing`),

@@ -27,6 +27,7 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  Chip,
 } from '@mui/material';
 import { motion } from 'framer-motion';
 import {
@@ -47,6 +48,13 @@ import {
   type InviteRole,
   type TeamMember,
 } from '../../services/invites.service';
+import { useTabParam } from '../../hooks/useTabParam';
+import MemberSessionsDialog from './MemberSessionsDialog';
+import { SessionsService } from '../../services/sessions.service';
+import { MfaService } from '../../services/mfa.service';
+import { CodeField } from '../Mfa/CodeField';
+import type { MfaCoverage } from '../../types/mfa.types';
+import { coverageStyle } from '../Mfa/coverage';
 
 type TabValue = 'members' | 'pending';
 
@@ -150,8 +158,11 @@ export default function TeamPage() {
   const companyId = user?.company_id ?? null;
   const userRole = user?.role;
   const canManage = userRole === 'Owner' || userRole === 'Admin' || userRole === 'System Admin';
+  // Session management is the customer's own Owner/Admin only; the API
+  // refuses everyone else (an internal System Admin included).
+  const canManageSessions = userRole === 'Owner' || userRole === 'Admin';
 
-  const [tab, setTab] = useState<TabValue>('members');
+  const [tab, setTab] = useTabParam<TabValue>('tab', 'members');
   const [pending, setPending] = useState<PendingInvite[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);
@@ -179,6 +190,20 @@ export default function TeamPage() {
   // "which dialog is open" — null means none.
   const [memberMenuAnchor, setMemberMenuAnchor] = useState<HTMLElement | null>(null);
   const [menuMember, setMenuMember] = useState<TeamMember | null>(null);
+
+  // Two-factor coverage per member, keyed by user id. Comes from the MFA
+  // endpoint rather than the members payload so the team API stays untouched;
+  // an absent entry just renders nothing rather than guessing.
+  const [coverage, setCoverage] = useState<Record<string, MfaCoverage>>({});
+  // Needed to label the gap correctly: see Mfa/coverage.ts.
+  const [requiresMfa, setRequiresMfa] = useState(false);
+  const [sessionsMember, setSessionsMember] = useState<TeamMember | null>(null);
+  const [sessionsReload, setSessionsReload] = useState(0);
+  const [signOutMember, setSignOutMember] = useState<TeamMember | null>(null);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [resetMember, setResetMember] = useState<TeamMember | null>(null);
+  const [resetCode, setResetCode] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
   const [memberAction, setMemberAction] = useState<'role' | 'transfer' | 'remove' | null>(null);
   const [actionMember, setActionMember] = useState<TeamMember | null>(null);
   const [nextRole, setNextRole] = useState<InviteRole>('Member');
@@ -342,6 +367,65 @@ export default function TeamPage() {
     if (m.id === user?.id) return false;      // never yourself
     if (m.role === 'Owner') return false;     // the Owner seat moves by transfer only
     return isOwner || m.role === 'Member';
+  };
+
+  // Owners and Admins can see the whole team's coverage; a Member cannot,
+  // and the endpoint refuses them, so don't ask.
+  useEffect(() => {
+    if (!isOwner && userRole !== 'Admin') return;
+    let cancelled = false;
+    MfaService.getCompanyStatus()
+      .then((d) => {
+        if (cancelled) return;
+        setCoverage(Object.fromEntries(d.users.map((u) => [u.id, u.coverage])));
+        setRequiresMfa(d.require_mfa);
+      })
+      .catch(() => {
+        // Non-fatal: the column simply stays blank.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner, userRole, members]);
+
+  const runReset = async () => {
+    if (!resetMember) return;
+    setResetBusy(true);
+    try {
+      await MfaService.resetUser(resetMember.id, resetCode);
+      const name =
+        `${resetMember.first_name ?? ''} ${resetMember.last_name ?? ''}`.trim() ||
+        resetMember.email;
+      showSuccess(`Two-factor reset for ${name}. They have been signed out.`);
+      setResetMember(null);
+      setResetCode('');
+      setCoverage((c) => ({ ...c, [resetMember.id]: 'none' }));
+      refresh();
+    } catch (err: any) {
+      showError(err?.data?.error || err?.message || 'Could not reset two-factor');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const memberName = (m: TeamMember) =>
+    `${m.first_name ?? ''} ${m.last_name ?? ''}`.trim() || m.email;
+
+  const runSignOutEverywhere = async () => {
+    if (!signOutMember) return;
+    setSignOutBusy(true);
+    try {
+      const n = await SessionsService.endAllMember(signOutMember.id);
+      showSuccess(`Signed out of ${n} ${n === 1 ? 'session' : 'sessions'}`);
+      setSignOutMember(null);
+      // A sessions dialog left open behind the confirm would otherwise keep
+      // listing sessions that no longer exist.
+      setSessionsReload((k) => k + 1);
+    } catch (err: any) {
+      showError(err?.data?.error || err?.message || 'Could not sign out this member');
+    } finally {
+      setSignOutBusy(false);
+    }
   };
 
   const openMemberMenu = (e: React.MouseEvent<HTMLElement>, m: TeamMember) => {
@@ -517,6 +601,32 @@ export default function TeamPage() {
       render: (m) => <RolePill role={m.role} />,
     },
     {
+      key: 'security',
+      header: 'Security',
+      hideOn: 'mobile',
+      width: 150,
+      // Google sign-in satisfies a company-wide requirement, so a plain
+      // on/off would hide who is covered by what. Three states, not two.
+      render: (m) => {
+        const c = coverage[m.id];
+        if (!c) return null;
+        const style = coverageStyle(c, requiresMfa);
+        return (
+          <Chip
+            size="small"
+            label={style.label}
+            sx={{
+              height: 20,
+              fontSize: '0.7rem',
+              fontWeight: 600,
+              bgcolor: style.bg,
+              color: style.fg,
+            }}
+          />
+        );
+      },
+    },
+    {
       key: 'joined',
       header: 'Joined',
       hideOn: 'mobile',
@@ -540,7 +650,7 @@ export default function TeamPage() {
       // No menu at all on rows nothing can be done to — your own row, the
       // Owner's row, and (for an Admin) other Admins.
       render: (m) =>
-        canActOn(m) ? (
+        canActOn(m) || (canManageSessions && m.id !== user?.id) ? (
           <IconButton
             size="small"
             onClick={(e) => openMemberMenu(e, m)}
@@ -551,7 +661,7 @@ export default function TeamPage() {
           </IconButton>
         ) : null,
     },
-  ], [isOwner, user?.id]);
+  ], [isOwner, canManageSessions, user?.id, coverage, requiresMfa]);
 
   const pendingColumns = useMemo<DataTableColumn<PendingInvite>[]>(() => [
     {
@@ -879,7 +989,38 @@ export default function TeamPage() {
             Transfer ownership
           </MenuItemMui>
         )}
-        {menuMember && (
+        {canManageSessions && menuMember && (
+          <MenuItemMui
+            onClick={() => {
+              setSessionsMember(menuMember);
+              closeMemberMenu();
+            }}
+          >
+            View sessions
+          </MenuItemMui>
+        )}
+        {canManageSessions && menuMember && (
+          <MenuItemMui
+            onClick={() => {
+              setSignOutMember(menuMember);
+              closeMemberMenu();
+            }}
+          >
+            Sign out everywhere
+          </MenuItemMui>
+        )}
+        {menuMember && canActOn(menuMember) && coverage[menuMember.id] === 'totp' && (
+          <MenuItemMui
+            onClick={() => {
+              setResetCode('');
+              setResetMember(menuMember);
+              closeMemberMenu();
+            }}
+          >
+            Reset two-factor
+          </MenuItemMui>
+        )}
+        {menuMember && canActOn(menuMember) && (
           <MenuItemMui
             onClick={() => openMemberAction('remove', menuMember)}
             sx={{ color: TOKENS.error }}
@@ -931,6 +1072,82 @@ export default function TeamPage() {
               : memberAction === 'transfer'
                 ? 'Transfer ownership'
                 : 'Remove'}
+          </ActionButton>
+        </DialogActions>
+      </Dialog>
+
+      <MemberSessionsDialog
+        open={!!sessionsMember}
+        userId={sessionsMember?.id ?? null}
+        name={sessionsMember ? memberName(sessionsMember) : ''}
+        onClose={() => setSessionsMember(null)}
+        reloadKey={sessionsReload}
+      />
+
+      <Dialog
+        open={!!signOutMember}
+        onClose={() => !signOutBusy && setSignOutMember(null)}
+        fullWidth
+        maxWidth="xs"
+        aria-labelledby="sign-out-everywhere-title"
+      >
+        <DialogTitle id="sign-out-everywhere-title" sx={{ fontSize: '1rem', fontWeight: 600 }}>
+          Sign out everywhere?
+        </DialogTitle>
+        <DialogContent>
+          <Secondary sx={{ color: TOKENS.textSecondary }}>
+            {signOutMember
+              ? `${memberName(signOutMember)} will be signed out of every device and will need to sign in again.`
+              : ''}
+          </Secondary>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <ActionButton variant="secondary" onClick={() => setSignOutMember(null)} disabled={signOutBusy}>
+            Cancel
+          </ActionButton>
+          <ActionButton onClick={runSignOutEverywhere} loading={signOutBusy}>
+            Sign out everywhere
+          </ActionButton>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={!!resetMember}
+        onClose={() => !resetBusy && setResetMember(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontSize: '1rem', fontWeight: 600 }}>Reset two-factor?</DialogTitle>
+        <DialogContent>
+          <Secondary sx={{ color: TOKENS.textSecondary, display: 'block', mb: 2 }}>
+            {(() => {
+              const name = resetMember
+                ? `${resetMember.first_name ?? ''} ${resetMember.last_name ?? ''}`.trim() ||
+                  resetMember.email
+                : '';
+              return `${name} loses their authenticator and all recovery codes, and is signed out everywhere. They set it up again at their next sign-in.`;
+            })()}
+          </Secondary>
+          {/* Your own code, so an unlocked laptop can't strip two-factor
+              from the whole company. */}
+          <CodeField
+            value={resetCode}
+            onChange={setResetCode}
+            label="Your authentication code"
+            autoFocus
+            onEnter={runReset}
+          />
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <ActionButton
+            variant="secondary"
+            onClick={() => setResetMember(null)}
+            disabled={resetBusy}
+          >
+            Cancel
+          </ActionButton>
+          <ActionButton onClick={runReset} loading={resetBusy} disabled={!resetCode}>
+            Reset
           </ActionButton>
         </DialogActions>
       </Dialog>

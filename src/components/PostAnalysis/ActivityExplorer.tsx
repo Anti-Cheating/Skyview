@@ -16,6 +16,7 @@ import { TOKENS } from "../../theme";
 import PulseAlertBanner from "../Monitoring/PulseAlertBanner";
 import { WindowCard, TranscriptFeed, ImageAnalysisCard, ScreenshotLightbox } from "../Monitoring/AnalyticsPanel";
 import type { WindowResult, ImageAnalysisResult, PulseAlert, TranscriptFragment } from "../../hooks/useRiskSocket";
+import { useTabParam } from '../../hooks/useTabParam';
 
 const { offset: DEFAULT_OFFSET, limit: PAGE } = getDefaultPagination();
 type Tab4 = "pulse" | "window" | "image" | "transcript";
@@ -167,7 +168,7 @@ function TranscriptHistFeed({ sessionId, participantId }: { sessionId?: string; 
 
 // ── main ───────────────────────────────────────────────────────────────────
 export default function ActivityExplorer({ sessionId, participantId }: { sessionId?: string; participantId?: string }) {
-  const [tab, setTab] = useState<Tab4>("pulse");
+  const [tab, setTab] = useTabParam<Tab4>("feed", "pulse");
   const counts = useCounts(sessionId, participantId);
   return (
     <Box sx={{ display: "flex", gap: 2.5, alignItems: "flex-start" }}>

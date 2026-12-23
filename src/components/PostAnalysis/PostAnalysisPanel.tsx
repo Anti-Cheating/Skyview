@@ -510,8 +510,8 @@ export const PostAnalysisPanel: React.FC<PostAnalysisPanelProps> = ({
 
       try {
         const [analysisRes, sessionRes] = await Promise.all([
-          InterviewService.getPostAnalysis(sessionId),
-          InterviewService.getById(sessionId),
+          InterviewService.getPostAnalysis(sessionId, attempt > 0 ? { background: true } : undefined),
+          InterviewService.getById(sessionId, attempt > 0 ? { background: true } : undefined),
         ]);
         if (cancelled) return;
         if (analysisRes.success && analysisRes.data) {

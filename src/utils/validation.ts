@@ -26,3 +26,31 @@ export const getPasswordError = (password: string, requireStrong: boolean = fals
   }
   return null;
 };
+
+/**
+ * True only for an http(s) URL.
+ *
+ * `new URL(x)` tests whether a string is *a* URL, not whether it is a *web*
+ * URL: `new URL('javascript:alert(1)')` and `new URL('data:text/html,...')`
+ * both parse happily. Meeting links are entered by an interviewer, stored,
+ * and later opened in the candidate's browser via window.open, so the scheme
+ * has to be checked explicitly rather than inferred from "it parsed".
+ */
+export const isSafeWebUrl = (raw: string | null | undefined): boolean => {
+  if (!raw) return false;
+  try {
+    return ['http:', 'https:'].includes(new URL(raw.trim()).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/** As above, but https only. Use for anything stored and re-opened later. */
+export const isHttpsUrl = (raw: string | null | undefined): boolean => {
+  if (!raw) return false;
+  try {
+    return new URL(raw.trim()).protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
