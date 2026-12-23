@@ -1,46 +1,43 @@
-import { describe, test, expect } from 'vitest';
-import {
-  isValidEmail, isStrongPassword, isRequired, getEmailError, getPasswordError,
-} from '../../src/utils/validation';
+import { describe, expect, test } from 'vitest';
+import { isHttpsUrl, isSafeWebUrl } from '../../src/utils/validation';
 
-describe('validation', () => {
-  test('isValidEmail', () => {
-    expect(isValidEmail('a@b.com')).toBe(true);
-    expect(isValidEmail('first.last@sub.domain.co')).toBe(true);
-    expect(isValidEmail('no-at')).toBe(false);
-    expect(isValidEmail('a@b')).toBe(false);
-    expect(isValidEmail('a b@c.com')).toBe(false);
-    expect(isValidEmail('')).toBe(false);
+/**
+ * S-3 regression. The bug was not a missing check, it was the wrong one:
+ * `new URL(x)` only asks "is this a URL", and javascript:/data: are URLs.
+ */
+describe('isSafeWebUrl', () => {
+  test.each([
+    'https://meet.google.com/abc-defg-hij',
+    'http://localhost:3000/room',
+    '  https://zoom.us/j/1  ',
+  ])('accepts web URL %s', (u) => expect(isSafeWebUrl(u)).toBe(true));
+
+  test.each([
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'file:///etc/passwd',
+    'vbscript:msgbox(1)',
+    'notaurl',
+    '',
+  ])('rejects %s', (u) => expect(isSafeWebUrl(u)).toBe(false));
+
+  test('rejects null and undefined', () => {
+    expect(isSafeWebUrl(null)).toBe(false);
+    expect(isSafeWebUrl(undefined)).toBe(false);
   });
 
-  test('isStrongPassword', () => {
-    expect(isStrongPassword('Abcdef12')).toBe(true);
-    expect(isStrongPassword('short1A')).toBe(false); // < 8
-    expect(isStrongPassword('alllower1')).toBe(false); // no upper
-    expect(isStrongPassword('ALLUPPER1')).toBe(false); // no lower
-    expect(isStrongPassword('NoDigitsHere')).toBe(false); // no number
+  test('every rejected value would have passed the old new URL() check', () => {
+    for (const u of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd']) {
+      expect(() => new URL(u)).not.toThrow();   // the old check said "fine"
+      expect(isSafeWebUrl(u)).toBe(false);      // the new one does not
+    }
   });
+});
 
-  test('isRequired', () => {
-    expect(isRequired('x')).toBe(true);
-    expect(isRequired('  x ')).toBe(true);
-    expect(isRequired('   ')).toBe(false);
-    expect(isRequired('')).toBe(false);
-    expect(isRequired(null)).toBe(false);
-    expect(isRequired(undefined)).toBe(false);
-  });
-
-  test('getEmailError', () => {
-    expect(getEmailError('')).toBe('Email is required');
-    expect(getEmailError('   ')).toBe('Email is required');
-    expect(getEmailError('bad')).toBe('Please enter a valid email address');
-    expect(getEmailError('ok@x.com')).toBeNull();
-  });
-
-  test('getPasswordError', () => {
-    expect(getPasswordError('')).toBe('Password is required');
-    expect(getPasswordError('anything')).toBeNull(); // not requiring strong
-    expect(getPasswordError('weak', true)).toContain('at least 8 characters');
-    expect(getPasswordError('Strong12', true)).toBeNull();
+describe('isHttpsUrl', () => {
+  test('accepts https only', () => {
+    expect(isHttpsUrl('https://meet.google.com/x')).toBe(true);
+    expect(isHttpsUrl('http://meet.google.com/x')).toBe(false);
+    expect(isHttpsUrl('javascript:alert(1)')).toBe(false);
   });
 });

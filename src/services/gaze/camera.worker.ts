@@ -28,10 +28,15 @@ const JPEG_QUALITY = 0.6;
 let landmarker: Promise<FaceLandmarker> | null = null;
 function getLandmarker(): Promise<FaceLandmarker> {
   landmarker ??= (async () => {
-    // tasks-vision loads its wasm glue with importScripts, which throws in a
-    // module worker (Vite's workers are modules). Run the glue ourselves in
+    // tasks-vision loads its wasm glue with importScripts, which throws in
+    // a module worker (Vite's workers are modules). Run the glue ourselves in
     // global scope (indirect eval defines its ModuleFactory) and make
     // tasks-vision's own load a no-op.
+    //
+    // S-1a: this one call is why 'unsafe-eval' is in the app's CSP. A classic
+    // worker was tried and reverted — Vite serves worker source as an ES
+    // module in dev, so `import` throws there. A dev-safe route is needed
+    // before this can go.
     const glue = await (await fetch(wasmLoaderPath)).text();
     (0, eval)(glue);
     (self as unknown as { importScripts: () => void }).importScripts = () => {};

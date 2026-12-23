@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { getHelperToken } from '../../services/helperBridge';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -35,11 +36,11 @@ import { useHelper } from '../../hooks/useHelper';
 import { useActivityHeartbeat } from '../../hooks/useActivityHeartbeat';
 import { InterviewService } from '../../services/interview.service';
 import { ENV } from '../../config/env';
-import { STORAGE_KEYS } from '../../config/constants';
 import type { InterviewSession } from '../../types/interview.types';
 import { USER_ROLES, isStaffRole } from '../../config/constants';
 import { useAuth } from '../../contexts/AuthContext';
 import AnalyticsPanel from './AnalyticsPanel';
+import HelperHealthPanel from './HelperHealthPanel';
 import CandidateSetupCard from './CandidateSetupCard';
 import LiveCamPlayer from './LiveCamPlayer';
 import { TOKENS } from '../../theme';
@@ -298,16 +299,20 @@ export default function MonitoringView() {
     )?.id;
     if (!interviewerPartId) return;
 
-    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN) || '';
-    if (!token) return;
+    // S-4: session-scoped token, not the account access token. See
+    // getHelperToken.
+    void (async () => {
+      const token = await getHelperToken(interviewId);
+      if (!token) return;
 
-    helper.join({
-      session_id: interviewId,
-      participant_id: interviewerPartId,
-      role: 'interviewer',
-      token,
-      cortex_url: ENV.AUTH_API_URL,
-    });
+      helper.join({
+        session_id: interviewId,
+        participant_id: interviewerPartId,
+        role: 'interviewer',
+        token,
+        cortex_url: ENV.AUTH_API_URL,
+      });
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interviewId, helper.installed, helper.status?.session_id, helper.status?.connected, user, interview]);
 
@@ -621,6 +626,16 @@ export default function MonitoringView() {
             <Alert severity="warning" sx={{ mx: { xs: 2, md: 3 }, mt: 1.5 }}>
               Candidate declined monitoring consent — monitoring cannot start for this interview.
             </Alert>
+          )}
+
+          {/* What the candidate's helper reported about itself. Read-only,
+              and about OUR software rather than the candidate: it answers
+              "is the monitoring empty because it broke, or because they
+              behaved?", which previously had no answer at all. */}
+          {interviewId && (
+            <Box sx={{ mb: 2 }}>
+              <HelperHealthPanel sessionId={interviewId} />
+            </Box>
           )}
 
           {/* Pre-join checklists */}

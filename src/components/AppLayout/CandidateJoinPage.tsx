@@ -17,6 +17,7 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { isSafeWebUrl } from '../../utils/validation';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   Box,
@@ -42,6 +43,8 @@ import {
   requestHelperPermission,
   detectHelperPlatform,
   notifyMeetingJoined,
+  getHelperToken,
+  verifyHelperIdentity,
 } from '../../services/helperBridge';
 import { USER_ROLES, STORAGE_KEYS, isStaffRole } from '../../config/constants';
 import { ENV } from '../../config/env';
@@ -279,10 +282,24 @@ export default function CandidateJoinPage() {
     )?.id;
     if (!candidatePartId) return;
 
-    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN) || '';
-    if (!token) return;
-
     (async () => {
+      // S-4: a token scoped to THIS session, not the account access token.
+      // The helper runs on the candidate's own machine, so whatever it holds
+      // is as exposed as that machine is.
+      const token = await getHelperToken(interviewId);
+      if (!token) {
+        setError('Could not authorise the helper for this session');
+        return;
+      }
+
+      // S-4: a mismatch means the port is answering with a secret that is
+      // not the one Cortex recorded for this user's install — i.e. something
+      // other than our daemon picked up. Refuse rather than hand it a token.
+      if ((await verifyHelperIdentity()) === 'mismatch') {
+        setError('The local helper could not be verified. Reinstall the Trueyy Helper before joining.');
+        return;
+      }
+
       const r = await helper.join({
         session_id: interviewId,
         participant_id: candidatePartId,
@@ -300,8 +317,11 @@ export default function CandidateJoinPage() {
   // ── Step 3: Open Meeting ──────────────────────────────────────────
   const handleOpenMeeting = useCallback(() => {
     const url = interview?.provider_metadata?.join_url;
-    if (!url) return;
-    window.open(url, '_blank', 'noopener,noreferrer');
+    // Check at the sink too, not only at input: rows stored before the
+    // scheme check existed are still out there, and new URL() accepted
+    // javascript: and data: when they were written.
+    if (!isSafeWebUrl(url)) return;
+    window.open(url as string, '_blank', 'noopener,noreferrer');
     setMeetingOpened(true);
     // Tell the helper the candidate just joined. Helper emits
     // candidate-status.joined=true on its live Cortex socket so the

@@ -1,13 +1,19 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 
 const mockNavigate = vi.fn();
 let routeParams: Record<string, string> = { roundId: 'r1', processId: 'p1' };
-vi.mock('react-router-dom', () => ({
+// PARTIAL mock. useNavigate and useParams are stubbed, but useSearchParams
+// is kept real, because this page's tabs live in the query string via
+// useTabParam — a stubbed setter makes the tab permanently 'info' and the
+// Analysis tab becomes unreachable, which is a test that can never pass
+// rather than a feature that is broken.
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
   useNavigate: () => mockNavigate,
   useParams: () => routeParams,
-  Link: ({ children }: { children?: React.ReactNode }) => <a>{children}</a>,
 }));
 
 const getSession = vi.fn();
@@ -35,6 +41,9 @@ vi.mock('../../../src/components/PostAnalysis', () => ({ PostAnalysisPanel: () =
 vi.mock('../../../src/components/PostAnalysis/ActivityExplorer', () => ({ default: () => <div>ACTIVITY</div> }));
 
 import InterviewDetailPage from '../../../src/components/AppLayout/InterviewDetailPage';
+
+const renderWithRouter: typeof render = ((ui, options) =>
+  render(<MemoryRouter>{ui}</MemoryRouter>, options)) as typeof render;
 
 function session(over: Record<string, unknown> = {}) {
   return {
@@ -68,7 +77,7 @@ beforeEach(() => {
 
 describe('InterviewDetailPage', () => {
   test('renders the session title, candidate card, and Start button', async () => {
-    render(<InterviewDetailPage />);
+    renderWithRouter(<InterviewDetailPage />);
     expect(await screen.findByText('Frontend Round')).toBeInTheDocument();
     // Candidate name is shown twice (avatar block + Name field row).
     expect(screen.getAllByText('Jane Doe').length).toBeGreaterThan(0);
@@ -78,14 +87,14 @@ describe('InterviewDetailPage', () => {
   });
 
   test('Start Interview navigates to the monitor route', async () => {
-    render(<InterviewDetailPage />);
+    renderWithRouter(<InterviewDetailPage />);
     await screen.findByText('Frontend Round');
     await userEvent.click(screen.getByRole('button', { name: /start interview/i }));
     expect(mockNavigate).toHaveBeenCalledWith('/interviews/p1/rounds/r1/monitor');
   });
 
   test('Analysis tab explains analysis is unavailable until completion', async () => {
-    render(<InterviewDetailPage />);
+    renderWithRouter(<InterviewDetailPage />);
     await screen.findByText('Frontend Round');
     await userEvent.click(screen.getByRole('tab', { name: 'Analysis' }));
     expect(
@@ -95,7 +104,7 @@ describe('InterviewDetailPage', () => {
 
   test('a completed session can trigger post-analysis', async () => {
     getSession.mockResolvedValue({ success: true, data: session({ status: 'COMPLETED' }) });
-    render(<InterviewDetailPage />);
+    renderWithRouter(<InterviewDetailPage />);
     await screen.findByText('Frontend Round');
     await userEvent.click(screen.getByRole('tab', { name: 'Analysis' }));
 

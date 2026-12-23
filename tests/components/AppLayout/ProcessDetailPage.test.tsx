@@ -382,7 +382,27 @@ describe('ProcessDetailPage — add round dialog', () => {
     await user.type(within(dialog).getByLabelText(/Round\ name/), 'Managerial');
     await user.type(within(dialog).getByLabelText(/Meeting\ Link/), 'notaurl');
     await user.click(within(dialog).getByRole('button', { name: 'Add round' }));
-    expect(await screen.findByText('Meeting link must be a valid URL')).toBeInTheDocument();
+    expect(await screen.findByText('Meeting link must be an https:// URL')).toBeInTheDocument();
+  }, 20000);
+
+  // S-3 regression: `new URL()` tests whether a string is *a* URL, not
+  // whether it is a *web* URL, so javascript: and data: used to pass
+  // validation, get stored, and later reach window.open in the CANDIDATE's
+  // browser from the join page.
+  test.each([
+    ['javascript:alert(1)'],
+    ['data:text/html,<script>alert(1)</script>'],
+  ])('rejects the non-web scheme %s', async (link) => {
+    const user = userEvent.setup({ delay: null });
+    render(<ProcessDetailPage />);
+    await screen.findByRole('heading', { name: 'SDE-1' });
+    await user.click(screen.getByRole('button', { name: /add round/i }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Round\ name/), 'Managerial');
+    await user.type(within(dialog).getByLabelText(/Meeting\ Link/), link);
+    await user.click(within(dialog).getByRole('button', { name: 'Add round' }));
+    expect(await screen.findByText('Meeting link must be an https:// URL')).toBeInTheDocument();
+    expect(addRound).not.toHaveBeenCalled();
   }, 20000);
 
   test('adds a round successfully', async () => {
