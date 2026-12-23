@@ -265,9 +265,14 @@ export default function CandidateJoinPage() {
   // Cortex, runs preflight, and starts reporting status via /status.
   // The consent gate here is belt-and-braces — Cortex's sessionGuard
   // refuses capture writes without an open consent row regardless.
+  const helperReachable = !!helper.status;
   useEffect(() => {
     if (consent !== 'given') return;
     if (!helper.installed) return;
+    // Not reachable right now (`installed` is sticky). Joining would fail and
+    // replace the page with an error; when the Helper answers again this
+    // effect re-runs and re-joins it.
+    if (!helperReachable) return;
     // Don't bind an outdated helper — a session would block its silent
     // self-update (the daemon defers swaps while a session is active).
     // The install step is showing the update card at this point anyway.
@@ -313,7 +318,7 @@ export default function CandidateJoinPage() {
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [consent, helper.installed, helper.outdated, interview, interviewId, user?.id, helper.status?.session_id]);
+  }, [consent, helper.installed, helperReachable, helper.outdated, interview, interviewId, user?.id, helper.status?.session_id]);
 
   // ── Step 3: Open Meeting ──────────────────────────────────────────
   const handleOpenMeeting = useCallback(() => {
@@ -378,6 +383,7 @@ export default function CandidateJoinPage() {
   // sticky. Hold the last known status through that gap so the step
   // doesn't flip Join → Permissions → Join (moving focus and announcing
   // each flip). Set-state-during-render keeps it in the same commit.
+  // The hold is bounded: `unresponsive` ends it after a few missed polls.
   const [lastStatus, setLastStatus] = useState(helper.status);
   if (helper.status && helper.status !== lastStatus) setLastStatus(helper.status);
   const permStatus = helper.status ?? (helper.installed ? lastStatus : null);
@@ -404,9 +410,12 @@ export default function CandidateJoinPage() {
   // off /health while launchd re-spawns it — installed stays sticky),
   // so a candidate usually never sees it. It only surfaces when the
   // silent update failed or the installed build predates the updater.
+  //
+  // `unresponsive` re-enters it in "reconnect" mode, so the Join step never
+  // claims monitoring is active for a Helper that has gone away.
   const currentStep: JoinStep =
     consent !== 'given' ? 'consent'
-    : !helper.installed || helper.outdated ? 'install'
+    : !helper.installed || helper.outdated || helper.unresponsive ? 'install'
     : !allPermissions ? 'permissions'
     : 'join';
 
@@ -421,6 +430,20 @@ export default function CandidateJoinPage() {
   const focusKey = declinedOrRevoked ? consent : currentStep;
   const headingRef = useFocusOnChange<HTMLHeadingElement>(stepsReady ? focusKey : undefined);
   const stepIndex = JOIN_STEPS.findIndex((st) => st.key === currentStep);
+
+  // GDPR Art. 7(3): withdrawing must stay available for as long as consent is
+  // in force and monitoring is running, or could resume by itself.
+  const withdrawButton = (
+    <Box sx={{ mt: 2.5 }}>
+      <Button
+        size="small" color="inherit"
+        sx={{ color: TOKENS.textSecondary, textTransform: 'none', fontSize: '0.78rem' }}
+        onClick={() => setWithdrawOpen(true)}
+      >
+        Withdraw monitoring consent
+      </Button>
+    </Box>
+  );
 
   // ── Render ────────────────────────────────────────────────────────
 
@@ -567,8 +590,9 @@ export default function CandidateJoinPage() {
                 headingRef={headingRef}
                 checking={helper.checking}
                 onRetry={() => helper.refresh()}
-                mode={helper.installed && helper.outdated ? 'update' : 'install'}
+                mode={helper.unresponsive ? 'reconnect' : helper.installed && helper.outdated ? 'update' : 'install'}
                 latestVersion={helper.latestVersion}
+                footer={helper.unresponsive ? withdrawButton : undefined}
               />
             )}
 
@@ -623,18 +647,7 @@ export default function CandidateJoinPage() {
                     Open meeting
                   </ActionButton>
                 )}
-                {/* Withdraw stays on the Join step only — this is where
-                    monitoring is actually running, and GDPR Art. 7(3)
-                    requires it to remain available while monitored. */}
-                <Box sx={{ mt: 2.5 }}>
-                  <Button
-                    size="small" color="inherit"
-                    sx={{ color: TOKENS.textSecondary, textTransform: 'none', fontSize: '0.78rem' }}
-                    onClick={() => setWithdrawOpen(true)}
-                  >
-                    Withdraw monitoring consent
-                  </Button>
-                </Box>
+                {withdrawButton}
               </SetupCard>
             )}
           </Box>

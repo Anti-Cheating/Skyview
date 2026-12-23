@@ -20,12 +20,21 @@ import {
  * every few seconds so the UI can react to the helper coming/going.
  */
 
+/** Missed polls in a row before a Helper we've already seen counts as gone. */
+const MAX_MISSED_POLLS = 3;
+
 export interface UseHelperReturn {
   /** null = still checking on first mount */
   health: HelperHealth | null;
   status: HelperStatus | null;
   /** true once the health probe has succeeded at least once in this session */
   installed: boolean;
+  /**
+   * True once a Helper that had been responding misses MAX_MISSED_POLLS
+   * polls in a row. `installed` stays sticky, so use this, not `installed`,
+   * to decide whether the Helper is still there. Clears on the next good poll.
+   */
+  unresponsive: boolean;
   /** health probe is currently in flight */
   checking: boolean;
   /**
@@ -49,6 +58,7 @@ export function useHelper(pollMs = 3000): UseHelperReturn {
   // Sticky: once we've seen the helper respond, keep showing "installed"
   // even if a single poll times out (transient network hiccup).
   const [installed, setInstalled] = useState(false);
+  const [missedPolls, setMissedPolls] = useState(0);
   const [manifest, setManifest] = useState<HelperManifest | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -90,11 +100,14 @@ export function useHelper(pollMs = 3000): UseHelperReturn {
           keyboard_ok: p?.keyboard_ok ?? s.keyboard_ok,
           camera_ok: p?.camera_ok,
         });
+        setMissedPolls(0);
       } else {
         setStatus(null);
+        setMissedPolls((n) => n + 1);
       }
     } else {
       setStatus(null);
+      setMissedPolls((n) => n + 1);
     }
     setChecking(false);
   }, []);
@@ -111,6 +124,7 @@ export function useHelper(pollMs = 3000): UseHelperReturn {
     health,
     status,
     installed,
+    unresponsive: installed && missedPolls >= MAX_MISSED_POLLS,
     checking,
     outdated: isHelperOutdated(health, manifest),
     latestVersion: getLatestHelperVersion(manifest),

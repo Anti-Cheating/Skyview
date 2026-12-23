@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // ── Mocks ────────────────────────────────────────────────────────────
@@ -36,7 +36,11 @@ vi.mock('../../../src/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'cand-1', role: 'Candidate' } }),
 }));
 
+const getHelperToken = vi.fn();
+const verifyHelperIdentity = vi.fn();
 vi.mock('../../../src/services/helperBridge', () => ({
+  getHelperToken: (...a: unknown[]) => getHelperToken(...a),
+  verifyHelperIdentity: (...a: unknown[]) => verifyHelperIdentity(...a),
   notifyMeetingJoined: vi.fn(),
   requestHelperPermission: vi.fn().mockResolvedValue(true),
   openSettingsPane: vi.fn(),
@@ -70,6 +74,8 @@ function consentResponse(consented: boolean) {
 beforeEach(() => {
   vi.clearAllMocks();
   setHelper();
+  getHelperToken.mockResolvedValue('helper-token');
+  verifyHelperIdentity.mockResolvedValue('ok');
   getById.mockResolvedValue({ success: true, data: interview });
   // The auto-bind effect reads the access token from localStorage.
   localStorage.setItem('access_token', 'test-token');
@@ -214,6 +220,49 @@ describe('CandidateJoinPage — consent gate + stepper', () => {
     rerender(<CandidateJoinPage />);
     expect(screen.getByText('Step 4 of 4: Join')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /open meeting/i })).toHaveFocus();
+  });
+
+  describe('Helper stops responding after joining', () => {
+    const bound = { session_id: 'round-1', screen_recording_ok: true, microphone_ok: true, keyboard_ok: true };
+
+    test('stops claiming monitoring is active, moves focus, and keeps withdraw available', async () => {
+      consentText.mockResolvedValue(consentResponse(true));
+      setHelper({ installed: true, status: bound });
+      const { rerender } = render(<CandidateJoinPage />);
+      expect(await screen.findByText(/monitoring is active/i)).toBeInTheDocument();
+
+      setHelper({ installed: true, status: null, unresponsive: true });
+      rerender(<CandidateJoinPage />);
+      const heading = await screen.findByRole('heading', { name: 'Trueyy Helper isn’t responding' });
+      await waitFor(() => expect(heading).toHaveFocus());
+      expect(screen.queryByText(/monitoring is active|monitoring runs in the background/i)).not.toBeInTheDocument();
+      expect(screen.getByText('Step 2 of 4: Install')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /withdraw monitoring consent/i })).toBeInTheDocument();
+
+      setHelper({ installed: true, status: bound, unresponsive: false });
+      rerender(<CandidateJoinPage />);
+      expect(await screen.findByText(/monitoring is active/i)).toBeInTheDocument();
+    });
+
+    test('does not re-join while unreachable, then re-joins once the Helper is back without a session', async () => {
+      consentText.mockResolvedValue(consentResponse(true));
+      const join = vi.fn().mockResolvedValue({ ok: false, error: 'Failed to fetch' });
+      setHelper({ installed: true, status: bound, join });
+      const { rerender } = render(<CandidateJoinPage />);
+      await screen.findByRole('button', { name: /open meeting/i });
+
+      setHelper({ installed: true, status: null, join });
+      rerender(<CandidateJoinPage />);
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(join).not.toHaveBeenCalled();
+      expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
+
+      join.mockResolvedValue({ ok: true });
+      setHelper({ installed: true, status: { ...bound, session_id: null }, join });
+      rerender(<CandidateJoinPage />);
+      await waitFor(() => expect(join).toHaveBeenCalledTimes(1));
+      expect(join).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'round-1', token: 'helper-token' }));
+    });
   });
 
   test('the step announcement stays empty until the first Helper check resolves', async () => {

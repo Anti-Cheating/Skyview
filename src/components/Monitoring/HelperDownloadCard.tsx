@@ -9,6 +9,9 @@
  * published release and its silent self-update hasn't landed — same
  * buttons (Cortex's /downloads/helper/* always 302s to the newest pkg),
  * different copy.
+ *
+ * mode="reconnect": the helper was responding and then stopped. It normally
+ * restarts by itself (launchd / logon task on next sign-in); reinstalling is the fallback.
  */
 
 import type { ReactNode } from 'react';
@@ -35,16 +38,20 @@ interface Props {
   checking?: boolean;
   /** Force-refresh the health check. Used by the "Retry detection" button. */
   onRetry?: () => void;
-  /** 'install' (default) = helper missing; 'update' = installed but outdated. */
-  mode?: 'install' | 'update';
+  /** 'install' (default) = helper missing; 'update' = installed but
+   *  outdated; 'reconnect' = was running, now not responding. */
+  mode?: 'install' | 'update' | 'reconnect';
   /** Newest published version — shown in the update copy when known. */
   latestVersion?: string | null;
   headingRef?: React.Ref<HTMLHeadingElement>;
+  /** Extra content under the buttons. */
+  footer?: ReactNode;
 }
 
-export default function HelperDownloadCard({ checking, onRetry, mode = 'install', latestVersion, headingRef }: Props) {
+export default function HelperDownloadCard({ checking, onRetry, mode = 'install', latestVersion, headingRef, footer }: Props) {
   const platform = detectHelperPlatform();
   const updating = mode === 'update';
+  const reconnecting = mode === 'reconnect';
 
   // Only an arm64 (Apple Silicon) macOS build is published, so macOS gets a
   // single download button. Windows is a single x64 build. Unknown OS → offer
@@ -108,10 +115,17 @@ export default function HelperDownloadCard({ checking, onRetry, mode = 'install'
             <h1> already exists in MonitoringView (or CandidateJoinPage's
             header), and this card is a section under it. */}
         <CardTitle component="h2" ref={headingRef} tabIndex={-1} sx={{ m: 0, mb: 0.75 }}>
-          {updating ? 'Update Trueyy Helper' : 'Install Trueyy Helper'}
+          {reconnecting ? 'Trueyy Helper isn’t responding' : updating ? 'Update Trueyy Helper' : 'Install Trueyy Helper'}
         </CardTitle>
         <Secondary sx={{ color: TOKENS.textSecondary, mb: 2 }}>
-          {updating ? (
+          {reconnecting ? (
+            <>
+              This page lost its connection to the monitoring app, so your
+              interview may not be monitored right now. Keep this tab open: it
+              reconnects by itself once the app is back. If this message stays,
+              download and run the installer again.
+            </>
+          ) : updating ? (
             <>
               A newer version of the monitoring app
               {latestVersion ? ` (v${latestVersion})` : ''} is required for this
@@ -157,9 +171,10 @@ export default function HelperDownloadCard({ checking, onRetry, mode = 'install'
         </Box>
 
         <Caption sx={{ display: 'block', color: TOKENS.textSecondary, mt: 1.5 }}>
-          {updating ? 'Already updated it? Click ' : 'Already installed it? Click '}
+          {reconnecting ? 'Running again? Click ' : updating ? 'Already updated it? Click ' : 'Already installed it? Click '}
           <Box component="span" sx={{ fontWeight: 600, color: TOKENS.textSecondary }}>Retry detection</Box>.
         </Caption>
+        {footer}
       </Box>
     </Box>
   );
